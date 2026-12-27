@@ -6,28 +6,38 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const fmt1 = (x) => (x == null || Number.isNaN(x) ? "—" : (Math.round(x * 10) / 10).toFixed(1));
-const pct = (x) => (x == null ? "—" : `${fmt1(x * 100)}%`);
+const fmt1 = (x) => (x == null || Number.isNaN(x) ? "n/a" : (Math.round(x * 10) / 10).toFixed(1));
+const pct = (x) => (x == null ? "n/a" : `${fmt1(x * 100)}%`);
 const DIM_ORDER = ["CRIT", "QUAL", "TERM", "GUIDE", "RAG"];
 
-// ---------------------------------------------------------------- theme
-(function theme() {
-  const root = document.documentElement;
-  let saved = null;
-  try { saved = localStorage.getItem("laibench-theme"); } catch { /* storage unavailable */ }
-  if (saved === "light" || saved === "dark") root.dataset.theme = saved;
-  $("#theme")?.addEventListener("click", () => {
-    const current = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    const next = current === "dark" ? "light" : "dark";
-    root.dataset.theme = next;
-    try { localStorage.setItem("laibench-theme", next); } catch { /* ignore */ }
-  });
-  $("#yr").textContent = String(new Date().getFullYear());
+// ---------------------------------------------------------------- page chrome
+$("#yr").textContent = String(new Date().getFullYear());
+(function nav() {
+  const menu = $(".menu");
+  $$("a", menu).forEach((a) => a.addEventListener("click", () => { menu.open = false; }));
+  document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.open = false; });
+  if (!("IntersectionObserver" in window)) return;
+  const links = $$(".nav .links a[href^='#']");
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    const a = links.find((l) => l.hash === `#${e.target.id}`);
+    if (e.isIntersecting) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+  }), { rootMargin: "-30% 0px -69% 0px" });
+  links.forEach((a) => { const el = $(a.hash); if (el) io.observe(el); });
 })();
+
+// Runs fn once, when el is on screen. Always runs: at once without
+// IntersectionObserver or with reduced motion.
+function whenSeen(el, fn, rootMargin = "0px 0px -25% 0px") {
+  if (!("IntersectionObserver" in window) || reduceMotion) { fn(); return; }
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); fn(); } }, { threshold: 0, rootMargin });
+  io.observe(el);
+}
+whenSeen($("#weights"), () => $("#weights").classList.add("in"));
 
 $$('[data-bind="version"]').forEach((el) => { el.textContent = LB.BENCHMARK_VERSION; });
 
-// ---------------------------------------------------------------- report rendering + grease-pencil marks
+// ---------------------------------------------------------------- report rendering + reviewer marks
 const SECTION_RX = {
   technique: /^(?:technique|técnica|tecnica)$/i,
   findings: /^(?:findings|analysis|análise|analise|achados)$/i,
@@ -167,11 +177,12 @@ function renderSentence(s, marks, oks) {
   let html = pieces.map((p) => (p.cls ? `<span class="${p.cls}" title="${esc(p.title)}">${esc(p.t)}</span>` : esc(p.t))).join("");
   if (sentenceMark) html = `<span class="mk mk-${sentenceMark.kind}" title="${esc(sentenceMark.title)}">${html}</span>`;
   const ok = oks.find((o) => o.sentence(s));
-  if (ok) { html += `<span class="ok-mark" title="${esc(ok.title)}" aria-label="${esc(ok.title)}">✓</span>`; oks.splice(oks.indexOf(ok), 1); }
+  if (ok) { html += `<span class="ok-mark" title="${esc(ok.title)}" role="img" aria-label="${esc(ok.title)}"></span>`; oks.splice(oks.indexOf(ok), 1); }
   return html;
 }
 
-function renderMarked(container, html, result) {
+// split: print each sentence of a paragraph on its own line, as reports are read.
+function renderMarked(container, html, result, split = false) {
   const blocks = parseReport(html);
   const { marks, notes, oks } = result ? marksFromResult(result) : { marks: [], notes: [], oks: [] };
   const noteHtml = (sec) => notes.filter((n) => n.section === sec).map((n) => `<span class="note${n.sev === "critical" ? "" : " minor"}">${n.text}</span>`).join("");
@@ -183,14 +194,14 @@ function renderMarked(container, html, result) {
     if (b.type === "title") { out.push(`<div class="ttl">${esc(b.text)}</div>`); if (!titleDone) { out.push(noteHtml("top")); titleDone = true; } continue; }
     if (b.type === "sec") { flush(section); section = b.name; out.push(`<div class="sec">${esc(b.text)}</div>`); continue; }
     const sentences = b.text.split(/(?<=[a-zà-ú)\]%0-9]\.)\s+(?=[A-ZÀ-Ú0-9"“(])/u);
-    out.push(`<p class="ln">${sentences.map((s) => renderSentence(s, marks, oks)).join(" ")}</p>`);
+    out.push(`<p>${sentences.map((s) => `<span${split ? ' class="ln"' : ""}>${renderSentence(s, marks, oks)}</span>`).join(" ")}</p>`);
   }
   flush(section);
   if (!titleDone) out.unshift(noteHtml("top"));
   // Notes for sections the report never had (e.g. no Impression) still show.
   const shown = new Set(blocks.filter((b) => b.type === "sec").map((b) => b.name));
   for (const sec of ["findings", "impression"]) if (!shown.has(sec)) out.push(noteHtml(sec));
-  container.innerHTML = out.join("") || `<p class="ln" style="color:var(--slate)">Empty report.</p>`;
+  container.innerHTML = out.join("") || `<p style="color:var(--ink-3)">Empty report.</p>`;
 }
 
 // ---------------------------------------------------------------- score widgets
@@ -205,9 +216,19 @@ function humanGate(g) {
   return g;
 }
 
-function verdictStamp(r) {
-  const small = r.verdict === "FAIL" && r.gateReasons.some((g) => /critical/.test(g)) ? "critical veto" : r.verdict === "PASS" ? `${r.criteriaPassed}/${r.criteriaTotal} checks` : `${r.criteriaPassed}/${r.criteriaTotal} checks`;
-  return `<span class="stamp ${r.verdict}" role="img" aria-label="Verdict ${r.verdict}"><b>${r.verdict}</b><small>${esc(small)}</small></span>`;
+// The reading: number, verdict, reason, and a 0 to 100 scale with the two
+// thresholds. When a veto caps the score, a ghost tick stays at the weighted
+// average so the drop is visible.
+const isVeto = (r) => r.verdict === "FAIL" && r.gateReasons.some((g) => /critical/.test(g));
+function reasonText(r) {
+  const weighted = r.detOverall ?? r.score;
+  if (r.score < weighted - 0.05) return `Weighted ${fmt1(weighted)}, capped at ${fmt1(r.score)}${isVeto(r) ? " by the critical veto" : ""}`;
+  return `${r.criteriaPassed} of ${r.criteriaTotal} checks passed`;
+}
+function readingHtml({ num, verdict, because, v, ghost }) {
+  return `<span class="score-num" data-slot="num">${num}</span>
+    <div><div class="verdict" data-slot="verdict">${verdict}</div><div class="because" data-slot="because">${because}</div></div>
+    <div class="scale${ghost == null ? "" : " capped"}" data-slot="scale" style="--v:${v};--g:${ghost ?? 0}" aria-hidden="true"><i class="track"></i><i class="fill"></i><i class="ghost"></i><i class="tick" style="left:60%"><span>60 partial</span></i><i class="tick" style="left:84%"><span>84 pass</span></i></div>`;
 }
 
 function dimsHtml(r) {
@@ -215,7 +236,7 @@ function dimsHtml(r) {
     const v = r.dims[d];
     const verdict = r.detDims?.[d]?.verdict ?? "";
     const w = Math.round((LB.WEIGHTS[d] ?? 0) * 100);
-    return `<div class="dim" title="${d}: weight ${w}%"><div class="lbl"><span>${d}</span><b>${v == null ? "n/a" : fmt1(v)}</b></div><div class="bar"><i class="${verdict}" data-w="${v == null ? 0 : v}"></i></div></div>`;
+    return `<div class="dim" title="${d}: weight ${w}%"><div class="lbl"><span>${d}</span><b>${v == null ? "n/a" : fmt1(v)}</b></div><span class="bar"><i class="${verdict}" data-w="${v == null ? 0 : v}"></i></span></div>`;
   }).join("");
 }
 
@@ -227,14 +248,15 @@ function fillBars(scope, instant = false) {
   });
 }
 
-function countTo(el, from, to, ms) {
+function countTo(el, from, to, ms, scale) {
   return new Promise((resolve) => {
-    if (reduceMotion || ms <= 0) { el.textContent = fmt1(to); resolve(); return; }
+    const show = (x) => { el.textContent = fmt1(x); scale?.style.setProperty("--v", x); };
+    if (reduceMotion || ms <= 0) { show(to); resolve(); return; }
     const t0 = performance.now();
     const step = (t) => {
       const k = Math.min(1, (t - t0) / ms);
       const e = 1 - Math.pow(1 - k, 3);
-      el.textContent = fmt1(from + (to - from) * e);
+      show(from + (to - from) * e);
       if (k < 1) requestAnimationFrame(step); else resolve();
     };
     requestAnimationFrame(step);
@@ -253,48 +275,38 @@ const HERO = {
 };
 
 async function runHero() {
-  const sheets = [["#heroA", HERO.A], ["#heroB", HERO.B]];
+  const sheets = [["#heroA", HERO.A, 500], ["#heroB", HERO.B, 900]];
   const results = [];
   for (const [sel, html] of sheets) {
     const r = await LB.scoreReport({ exam: HERO.exam, findings: HERO.findings, locale: HERO.locale, html, id: HERO.id });
     results.push(r);
-    const sheet = $(sel);
-    renderMarked($('[data-slot="report"]', sheet), html, null); // clean first; marks arrive with the verdict
-    const foot = $('[data-slot="foot"]', sheet);
-    foot.innerHTML = `<span class="stamp pending"><b>…</b><small>scoring</small></span>
-      <div><div class="score-line"><span class="score-num" data-slot="num">—</span><span class="score-of">/ 100</span></div><div class="veto-line" data-slot="veto">&nbsp;</div></div>
-      <div class="dims">${dimsHtml(r)}</div>`;
+    const half = $(sel);
+    renderMarked($('[data-slot="report"]', half), html, null, true); // clean first; marks arrive with the verdict
+    $('[data-slot="reading"]', half).innerHTML = readingHtml({ num: "0.0", verdict: "Scoring", because: "&nbsp;", v: 0 });
+    $('[data-slot="dims"]', half).innerHTML = dimsHtml(r);
   }
   const play = async (sel, html, r, delay) => {
-    const sheet = $(sel);
-    const foot = $('[data-slot="foot"]', sheet);
-    const num = $('[data-slot="num"]', foot);
-    await wait(delay);
-    fillBars(foot);
+    const half = $(sel);
+    const slot = (n) => $(`[data-slot="${n}"]`, half);
     const weighted = r.detOverall ?? r.score;
-    await countTo(num, 0, weighted, 1100);
-    if (r.verdict === "FAIL" && r.score < weighted) {
-      await wait(450);
-      renderMarked($('[data-slot="report"]', sheet), html, r);
-      await countTo(num, weighted, r.score, 380);
-      $('[data-slot="veto"]', foot).textContent = `Weighted ${fmt1(weighted)}, capped at ${fmt1(r.score)} by the critical veto`;
-    } else {
-      renderMarked($('[data-slot="report"]', sheet), html, r);
-      $('[data-slot="veto"]', foot).innerHTML = `<span style="color:var(--slate)">${r.criteriaPassed} of ${r.criteriaTotal} checks passed</span>`;
-    }
-    foot.firstElementChild.outerHTML = verdictStamp(r);
+    const settle = () => {
+      half.classList.add(r.verdict);
+      slot("verdict").textContent = r.verdict;
+      slot("because").textContent = reasonText(r);
+      renderMarked(slot("report"), html, r, true);
+    };
+    await wait(delay);
+    fillBars(half);
+    await countTo(slot("num"), 0, weighted, 1200, slot("scale"));
+    if (r.score < weighted) {
+      slot("scale").style.setProperty("--g", weighted);
+      await wait(500);
+      slot("scale").classList.add("capped");
+      settle();
+      await countTo(slot("num"), weighted, r.score, 420, slot("scale"));
+    } else settle();
   };
-  const start = () => Promise.all([play("#heroA", HERO.A, results[0], 250), play("#heroB", HERO.B, results[1], 650)]);
-  // One orchestrated moment: run when the duel is on screen.
-  const target = $(".duel");
-  if (!("IntersectionObserver" in window) || reduceMotion) { start(); return; }
-  // threshold 0 + a bottom margin works on short viewports where the duel is
-  // taller than the screen; the timeout guarantees the verdicts always appear.
-  let started = false;
-  const go = () => { if (!started) { started = true; io.disconnect(); start(); } };
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) go(); }, { threshold: 0, rootMargin: "0px 0px -25% 0px" });
-  io.observe(target);
-  setTimeout(go, 2500);
+  whenSeen($(".duel"), () => sheets.forEach(([sel, html, delay], i) => play(sel, html, results[i], delay)), "0px 0px -8% 0px");
 }
 
 // ---------------------------------------------------------------- perturbations (same rules as scripts/public-ladder.ts)
@@ -399,9 +411,8 @@ async function scorePlayground() {
   if (seq !== play.seq) return;
   const root = $("#result");
   const weighted = r.detOverall ?? r.score;
-  $('[data-slot="head"]', root).innerHTML = `${verdictStamp(r)}
-    <div><div class="score-line"><span class="score-num">${fmt1(r.score)}</span><span class="score-of">/ 100</span></div>
-    <div class="${r.score < weighted - 0.05 ? "veto-line" : "score-of"}">${r.score < weighted - 0.05 ? `Weighted ${fmt1(weighted)}, capped at ${fmt1(r.score)}` : `${r.criteriaPassed} of ${r.criteriaTotal} checks passed`}</div></div>`;
+  const capped = r.score < weighted - 0.05;
+  $('[data-slot="head"]', root).innerHTML = `<div class="result-head ${r.verdict}">${readingHtml({ num: fmt1(r.score), verdict: r.verdict, because: esc(reasonText(r)), v: r.score, ghost: capped ? weighted : null })}</div>`;
   $("#resultSummary").textContent = `${r.verdict}, ${fmt1(r.score)} out of 100, ${r.checks.filter((c) => !c.passed).length} failing checks.`;
   $('[data-slot="gates"]', root).innerHTML = r.gateReasons.map((g) => `<li title="${esc(g)}">${esc(humanGate(g))}</li>`).join("");
   $('[data-slot="dims"]', root).innerHTML = dimsHtml(r);
@@ -433,98 +444,161 @@ function initPlayground(cases) {
 }
 
 // ---------------------------------------------------------------- ladder
-function statusColor(v) { return getComputedStyle(document.documentElement).getPropertyValue(v === "PASS" ? "--pass" : v === "PARTIAL" ? "--partial" : "--red").trim(); }
-
-function drawLadder(ladder) {
-  const svg = $("#ladderChart");
-  const W = 1000, H = 500, ml = 40, mr = 150, mt = 30, mb = 64;
-  const levels = ladder.levels;
-  const plotW = W - ml - mr;
-  const colW = plotW / levels.length;
-  const allScores = ladder.perCase.flatMap((p) => Object.values(p.cells).filter(Boolean).map((c) => c.score));
-  const yMin = Math.min(40, Math.floor((Math.min(...allScores) - 4) / 10) * 10);
-  const y = (v) => mt + (100 - v) / (100 - yMin) * (H - mt - mb);
-  const NS = "http://www.w3.org/2000/svg";
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  $$("g, line, rect, text, circle", svg).forEach((n) => n.remove());
-  const el = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.appendChild(n); return n; };
-  const txt = (attrs, content) => { const t = el("text", { "font-family": "Hanken Grotesk, system-ui, sans-serif", ...attrs }); t.textContent = content; return t; };
-  const css = getComputedStyle(document.documentElement);
-  const C = { grid: css.getPropertyValue("--grid").trim(), slate: css.getPropertyValue("--slate").trim(), ink: css.getPropertyValue("--ink").trim(), surface: css.getPropertyValue("--chart").trim(), wash: css.getPropertyValue("--red-wash").trim(), red: css.getPropertyValue("--red").trim() };
-
-  const firstCrit = levels.findIndex((l) => l.critical);
-  if (firstCrit >= 0) {
-    el("rect", { x: ml + firstCrit * colW + 2, y: mt - 22, width: colW * (levels.length - firstCrit) - 4, height: H - mb - mt + 22, fill: C.wash, rx: 6 });
-    txt({ x: ml + firstCrit * colW + 12, y: mt - 7, fill: C.red, "font-size": 13, "font-weight": 600 }, "Critical errors");
-  }
-  for (let v = yMin; v <= 100; v += 10) {
-    el("line", { x1: ml, x2: ml + plotW, y1: y(v), y2: y(v), stroke: C.grid, "stroke-width": 1 });
-    txt({ x: ml - 8, y: y(v) + 4, "text-anchor": "end", fill: C.slate, "font-size": 12 }, String(v));
-  }
-  const thr = [[84, ["PASS at 84"]], [60, ["PARTIAL at 60.", "A critical veto caps", "the score at 59.9."]]];
-  for (const [v, lines] of thr) {
-    el("line", { x1: ml, x2: ml + plotW + 8, y1: y(v), y2: y(v), stroke: C.ink, "stroke-width": 1, opacity: .5 });
-    lines.forEach((ln, k) => txt({ x: ml + plotW + 14, y: y(v) + 4 + k * 15, fill: k ? C.slate : C.ink, "font-size": 12.5, "font-weight": k ? 400 : 600 }, ln));
-  }
-  levels.forEach((l, i) => {
-    const cx = ml + colW * (i + 0.5);
-    const words = l.label.split(" ");
-    const lines = words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")] : [l.label];
-    txt({ x: cx, y: H - mb + 22, "text-anchor": "middle", fill: C.slate, "font-size": 12 }, String(i));
-    lines.forEach((ln, k) => txt({ x: cx, y: H - mb + 38 + k * 14, "text-anchor": "middle", fill: C.ink, "font-size": 12.5, "font-weight": 500 }, ln));
-  });
-
-  // Column-constrained swarm: each dot stays inside its rung and as close as
-  // possible to its true score; ties spread sideways first, then nudge vertically.
-  const r = 4.2, pitch = 2 * r + 1.4;
-  const half = colW / 2 - r - 6;
-  const tip = $("#tip");
-  levels.forEach((l, i) => {
-    const cx = ml + colW * (i + 0.5);
-    const pts = ladder.perCase.map((p) => ({ p, c: p.cells[l.id] })).filter((d) => d.c).sort((a, b) => b.c.score - a.c.score);
-    const placed = [];
-    const free = (x, yy) => placed.every((q) => (q.x - x) ** 2 + (q.y - yy) ** 2 >= pitch * pitch);
-    for (const d of pts) {
-      const py0 = y(d.c.score);
-      let pos = null;
-      for (let dy = 0; dy < 40 && !pos; dy++) {
-        const oy = (dy % 2 ? 1 : -1) * Math.ceil(dy / 2) * pitch * 0.5;
-        for (let k = 0; k < 40; k++) {
-          const ox = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * pitch * 0.55;
-          if (Math.abs(ox) > half) break;
-          if (free(cx + ox, py0 + oy)) { pos = { x: cx + ox, y: py0 + oy }; break; }
-        }
+// Column-constrained swarm: each dot stays inside its rung and as close as
+// possible to its true score; ties spread sideways first, then nudge along the
+// score axis without ever crossing a threshold, so a 59.9 is always drawn
+// below the 60 line. D maps a score to a distance that grows as it gets worse.
+// Returns {c: cross offset, s: distance} per score.
+function swarm(scores, D, half, r) {
+  const pitch = 2 * r + 1.6;
+  const placed = [];
+  const free = (c, s) => placed.every((q) => (q.c - c) ** 2 + (q.s - s) ** 2 >= pitch * pitch);
+  return scores.map((v) => {
+    const [min, max] = v >= 84 ? [D(100), D(84) - r] : v >= 60 ? [D(84) + r, D(60) - r] : [D(60) + r, Infinity];
+    const s0 = Math.min(max, Math.max(min, D(v)));
+    let pos = null;
+    for (let ds = 0; ds < 60 && !pos; ds++) {
+      const os = (ds % 2 ? 1 : -1) * Math.ceil(ds / 2) * pitch * 0.5;
+      for (let k = 0; k < 60; k++) {
+        const oc = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * pitch * 0.52;
+        if (Math.abs(oc) > half) break;
+        if (s0 + os < min - .01 || s0 + os > max + .01) break;
+        if (free(oc, s0 + os)) { pos = { c: oc, s: s0 + os }; break; }
       }
-      pos = pos || { x: cx, y: py0 };
-      placed.push(pos);
-      const g = el("g", {});
-      el("circle", { cx: pos.x, cy: pos.y, r, fill: statusColor(d.c.verdict), stroke: C.surface, "stroke-width": 1.6 }, g);
-      const hit = el("circle", { cx: pos.x, cy: pos.y, r: 8, fill: "transparent" }, g);
+    }
+    pos = pos || { c: 0, s: s0 };
+    placed.push(pos);
+    return pos;
+  });
+}
+const svgEl = (tag, attrs, parent) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent.appendChild(n); return n; };
+const svgText = (attrs, content, parent) => { const t = svgEl("text", attrs, parent); t.textContent = content; return t; };
+const INK = "#171412", INK3 = "#6e6862", LINE = "#e2ded7", RED = "#d42800", WASH = "#fdeee9";
+
+// Every dot starts at the score of the faithful report for the same case (rung 0)
+// and falls to the score it gets after the error. Wide screens put the score on
+// the vertical axis; narrow ones turn the chart so each rung is a full-width row.
+function drawLadder(ladder, dropped) {
+  const svg = $("#ladderChart");
+  const W = Math.round($("#ladderBox").clientWidth);
+  const wide = W >= 760;
+  const levels = ladder.levels;
+  const firstCrit = levels.findIndex((l) => l.critical);
+  const allScores = ladder.perCase.flatMap((p) => Object.values(p.cells).filter(Boolean).map((c) => c.score));
+  const lo = Math.min(50, Math.floor((Math.min(...allScores) - 4) / 10) * 10);
+  $$("g", svg).forEach((n) => n.remove());
+  const root = svgEl("g", {}, svg);
+  const tip = $("#tip");
+
+  const mt = wide ? 34 : 52, ml = wide ? 34 : 4, mr = wide ? 4 : 10;
+  const rowH = 112;
+  const H = wide ? Math.round(Math.min(640, Math.max(520, W * 0.47))) : mt + rowH * levels.length + 8;
+  const mb = wide ? 64 : 8;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const band = wide ? (W - ml - mr) / levels.length : rowH;
+  const S = wide ? (v) => mt + (100 - v) / (100 - lo) * (H - mt - mb) : (v) => ml + (v - lo) / (100 - lo) * (W - ml - mr);
+  const D = wide ? S : (v) => W - S(v);
+  const C = (i) => (wide ? ml + band * (i + 0.5) : mt + band * i + 68);
+  const size = wide ? 15 : 14;
+
+  if (firstCrit >= 0) {
+    if (wide) svgEl("rect", { x: ml + firstCrit * band, y: 0, width: W - mr - ml - firstCrit * band, height: H, fill: WASH }, root);
+    else svgEl("rect", { x: -4, y: mt + firstCrit * band - 4, width: W + 8, height: band * (levels.length - firstCrit) + 4, fill: WASH }, root);
+  }
+  for (let v = lo; v <= 100; v += 10) {
+    if (wide) {
+      svgEl("line", { x1: ml, x2: W - mr, y1: S(v), y2: S(v), stroke: LINE }, root);
+      svgText({ x: 0, y: S(v) + 5, fill: INK3, "font-size": 14 }, String(v), root);
+    } else {
+      svgEl("line", { x1: S(v), x2: S(v), y1: mt - 8, y2: H - mb, stroke: LINE }, root);
+      svgText({ x: S(v), y: 14, "text-anchor": v === lo ? "start" : v === 100 ? "end" : "middle", fill: INK3, "font-size": 14 }, String(v), root);
+    }
+  }
+  for (const [v, label] of [[84, "84 pass"], [60, "60 partial"]]) {
+    if (wide) {
+      svgEl("line", { x1: ml, x2: W - mr, y1: S(v), y2: S(v), stroke: INK, "stroke-width": 1.4 }, root);
+      svgText({ x: ml + 2, y: S(v) - 8, fill: INK, "font-size": 14, "font-weight": 500 }, label, root);
+    } else {
+      svgEl("line", { x1: S(v), x2: S(v), y1: mt - 8, y2: H - mb, stroke: INK, "stroke-width": 1.4 }, root);
+      svgText({ x: S(v), y: 34, "text-anchor": "middle", fill: INK, "font-size": 14, "font-weight": 500 }, label, root);
+    }
+  }
+  if (firstCrit >= 0 && wide) svgText({ x: ml + firstCrit * band + 14, y: 22, fill: RED, "font-size": 15, "font-weight": 500 }, "Critical errors", root);
+
+  const r = wide ? Math.min(6.4, Math.max(4.2, band / 27)) : 4.2;
+  const half = wide ? band / 2 - r - 6 : 34;
+  levels.forEach((l, i) => {
+    const g = svgEl("g", { class: "rung", "data-l": l.id }, root);
+    if (wide) {
+      const words = l.label.split(" ");
+      const cut = Math.ceil(words.length / 2);
+      const lines = words.length > 1 && l.label.length * 8 > band - 8 ? [words.slice(0, cut).join(" "), words.slice(cut).join(" ")] : [l.label];
+      lines.forEach((ln, k) => svgText({ x: C(i), y: H - mb + 30 + k * 18, "text-anchor": "middle", fill: INK, "font-size": size, "font-weight": 500 }, ln, g));
+    } else {
+      if (i) svgEl("line", { x1: -4, x2: W + 4, y1: mt + band * i - 4, y2: mt + band * i - 4, stroke: LINE }, g);
+      svgText({ x: 4, y: mt + band * i + 18, fill: l.critical ? RED : INK, "font-size": 15, "font-weight": 500, stroke: l.critical ? WASH : "#fff", "stroke-width": 7, "stroke-linejoin": "round", "paint-order": "stroke" }, l.label, g);
+    }
+    const pts = ladder.perCase.map((p) => ({ p, c: p.cells[l.id], ref: p.cells.L0 })).filter((d) => d.c).sort((a, b) => b.c.score - a.c.score || b.ref.score - a.ref.score);
+    const toAxis = (q) => ({ c: q.c, s: wide ? q.s : W - q.s });
+    const end = swarm(pts.map((d) => d.c.score), D, half, r).map(toAxis);
+    const start = i ? swarm(pts.map((d) => d.ref.score), D, half, r).map(toAxis) : end;
+    pts.forEach((d, k) => {
+      const [x, y] = wide ? [C(i) + end[k].c, end[k].s] : [end[k].s, C(i) + end[k].c];
+      const [dc, ds] = [start[k].c - end[k].c, start[k].s - end[k].s];
+      const dot = svgEl("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: r - 0.85, class: `dot ${d.c.verdict}`, style: `--dx:${(wide ? dc : ds).toFixed(1)}px;--dy:${(wide ? ds : dc).toFixed(1)}px;--d:${(0.15 + i * 0.22 + ((k * 37) % 49) / 49 * 0.35).toFixed(2)}s` }, g);
       const label = `${d.p.id}: ${d.p.label.replace(/^Synthetic\s+/i, "")}`;
-      hit.addEventListener("pointerenter", (ev) => {
-        tip.innerHTML = `<b>${esc(l.label)}</b><br>${esc(label)}<br>Score ${fmt1(d.c.score)}, <b>${d.c.verdict}</b>${d.c.failedCritical.length ? `<br>Critical checks failed: ${esc(d.c.failedCritical.join(", "))}` : ""}`;
+      dot.addEventListener("pointerenter", (ev) => {
+        tip.innerHTML = `<b>${esc(l.label)}</b><br>${esc(label)}<br>Score ${fmt1(d.c.score)}, <b>${d.c.verdict}</b>${i ? `, from ${fmt1(d.ref.score)}` : ""}${d.c.failedCritical.length ? `<br>Critical checks failed: ${esc(d.c.failedCritical.join(", "))}` : ""}`;
         tip.style.display = "block";
         moveTip(ev);
       });
-      hit.addEventListener("pointermove", moveTip);
-      hit.addEventListener("pointerleave", () => { tip.style.display = "none"; });
-    }
+      dot.addEventListener("pointermove", moveTip);
+      dot.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+    });
   });
+  svg.classList.toggle("dropped", dropped);
   function moveTip(ev) {
     const pad = 14;
     let x = ev.clientX + pad, yy = ev.clientY + pad;
     const rect = tip.getBoundingClientRect();
-    if (x + rect.width > innerWidth - 8) x = ev.clientX - rect.width - pad;
+    if (x + rect.width > innerWidth - 8) x = Math.max(8, ev.clientX - rect.width - pad);
     if (yy + rect.height > innerHeight - 8) yy = ev.clientY - rect.height - pad;
     tip.style.left = `${x}px`; tip.style.top = `${yy}px`;
   }
-  $("#ladderLegend").innerHTML = ["PASS", "PARTIAL", "FAIL"].map((v) => `<span><i style="background:${statusColor(v)}"></i>${v}</span>`).join("") + `<span style="color:var(--slate)">Each dot is one case; tied scores sit side by side. Hover for details.</span>`;
+}
+
+// Cover for the ladder write-up, which has no PDF page: the same data, small.
+function drawLadderCover(ladder) {
+  const svg = $("#ladderCover");
+  if (!svg) return;
+  const lines = ["A public discrimination ladder for", "finding-to-report fidelity"];
+  lines.forEach((t, i) => svgText({ x: 306, y: 122 + i * 24, "text-anchor": "middle", "font-size": 20, fill: INK, "font-family": "Switzer, Arial, sans-serif", "font-weight": 500 }, t, svg));
+  svgText({ x: 306, y: 182, "text-anchor": "middle", "font-size": 13, fill: INK3, "font-family": "Switzer, Arial, sans-serif" }, `Laudos.AI Research, LAIBench ${ladder.benchmarkVersion}`, svg);
+  const S = (v) => 240 + (100 - v) * 7.4;
+  svgEl("line", { x1: 60, x2: 552, y1: S(84), y2: S(84), stroke: INK }, svg);
+  svgEl("line", { x1: 60, x2: 552, y1: S(60), y2: S(60), stroke: INK }, svg);
+  ladder.levels.forEach((l, i) => {
+    const pts = ladder.perCase.map((p) => p.cells[l.id]).filter(Boolean).sort((a, b) => b.score - a.score);
+    swarm(pts.map((c) => c.score), S, 24, 2.9).forEach((q, k) => {
+      const v = pts[k].verdict;
+      svgEl("circle", { cx: 92 + i * 61.5 + q.c, cy: q.s, r: 2.5, fill: v === "FAIL" ? RED : v === "PARTIAL" ? "#fff" : INK, stroke: v === "FAIL" ? RED : INK, "stroke-width": 1 }, svg);
+    });
+    svgText({ x: 92 + i * 61.5, y: 622, "text-anchor": "middle", "font-size": 13, fill: INK3, "font-family": "Switzer, Arial, sans-serif" }, String(i), svg);
+  });
 }
 
 function initLadder(ladder) {
-  drawLadder(ladder);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => drawLadder(ladder));
-  new MutationObserver(() => drawLadder(ladder)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  const svg = $("#ladderChart");
+  $("#ladderLegend").innerHTML = ["PASS", "PARTIAL", "FAIL"].map((v) => `<span><i class="${v}"></i>${v}</span>`).join("") + `<span>Each dot is one case. It starts at the score of its faithful report and falls to the score with the error.</span>${reduceMotion ? "" : `<button class="btn line sm" type="button" id="ladderReplay">Replay</button>`}`;
+  let dropped = false;
+  drawLadder(ladder, reduceMotion);
+  drawLadderCover(ladder);
+  // Two frames between the undropped and dropped states, so the fall animates.
+  const drop = () => { dropped = true; svg.classList.remove("dropped"); requestAnimationFrame(() => requestAnimationFrame(() => svg.classList.add("dropped"))); };
+  whenSeen($("#ladderBox"), drop, "0px 0px -45% 0px");
+  $("#ladderReplay")?.addEventListener("click", drop);
+  let width = $("#ladderBox").clientWidth;
+  new ResizeObserver(() => { const w = $("#ladderBox").clientWidth; if (Math.abs(w - width) > 1) { width = w; drawLadder(ladder, dropped || reduceMotion); } }).observe($("#ladderBox"));
 
   const L = (id) => ladder.levels.find((l) => l.id === id);
   const ref = L("L0"), fab = L("L6"), omit = L("L5"), deny = L("L4"), nul = L("L7");
@@ -535,7 +609,7 @@ function initLadder(ladder) {
     $("#ladderCallout").innerHTML = `${caught ? "Every critical error on the ladder is caught." : "Critical errors on the ladder are vetoed."} <span class="muted">${fab.passRate === 0 ? "None" : count(fab, fab.passRate)} of the ${fab.n} reports with an invented critical finding ${fab.passRate === 0 ? "passes" : "pass"}; ${allOf(omit, omit.criticalVetoRate)} omitted and ${allOf(deny, deny.criticalVetoRate)} denied criticals are vetoed; ${nul.passRate === 0 ? "no" : count(nul, nul.passRate)} null report passes; and ${ref.criticalVetoRate === 0 ? "no" : count(ref, ref.criticalVetoRate)} faithful reference report is vetoed.</span>`;
   }
   const head = `<thead><tr><th class="l">Rung</th><th class="l">Error injected</th><th>Cases</th><th>Mean score</th><th>PASS</th><th>Critical veto</th></tr></thead>`;
-  const rows = ladder.levels.map((l, i) => `<tr><td class="l">${i}</td><td class="l">${esc(l.label)}<br><span style="color:var(--slate);font-size:13px">${esc(l.description)}</span></td><td>${l.n}</td><td>${fmt1(l.meanScore)}</td><td class="big">${fmt1(l.passRate)}%</td><td>${fmt1(l.criticalVetoRate)}%</td></tr>`).join("");
+  const rows = ladder.levels.map((l, i) => `<tr data-l="${esc(l.id)}"><td class="l">${i}</td><td class="l">${esc(l.label)}<small>${esc(l.description)}</small></td><td>${l.n}</td><td>${fmt1(l.meanScore)}</td><td class="big">${fmt1(l.passRate)}%</td><td class="${l.criticalVetoRate > 0 ? "veto" : ""}">${fmt1(l.criticalVetoRate)}%</td></tr>`).join("");
   $("#ladderTable").innerHTML = head + `<tbody>${rows}</tbody>`;
   $("#ladderNote").textContent = `${ladder.note} Reference: ${ladder.agent}. Scorer: ${ladder.scorer}. Suite ${ladder.suite}, suiteHash ${ladder.suiteHash.slice(0, 16)}…`;
 }
@@ -557,6 +631,8 @@ function initLeaderboard(data) {
   const host = $("#boards");
   host.innerHTML = "";
   let disclosure = "";
+  const versionText = (v) => v.replace(/^pre-3\.11 \(≤ (.+)\)$/, "$1 or earlier");
+  const band = (v) => (v >= 84 ? "PASS" : v >= 60 ? "PARTIAL" : "FAIL"); // the scorer's own thresholds
   for (const b of BOARDS) {
     const loc = data.locales?.[b.key];
     if (!loc || !(loc.entries || []).length) continue;
@@ -564,10 +640,25 @@ function initLeaderboard(data) {
     const div = document.createElement("div");
     div.className = "board";
     host.appendChild(div);
+    const intro = `<h3>${esc(b.title)}</h3>
+      <p class="meta">Suite id ${esc(loc.suite)}, ${esc(String(loc.cases))} cases, ${esc(loc.scoring)} scoring${loc.scoredWith ? `, scored with ${esc(versionText(loc.scoredWith))}` : ""}. ${esc(b.sub)}</p>`;
+    // A single first-party row has nothing to be sorted against: show it whole.
+    if (b.prod && loc.entries.length === 1) {
+      const e = loc.entries[0];
+      const [whole, frac] = fmt1(e.clinicalScore * 100).split(".");
+      div.innerHTML = `${intro}<div class="lead-row">
+        <div><div class="who">${esc(e.system)}<span>Product agent</span></div>
+          <div class="huge">${whole}.${frac}<small>%</small></div><div class="cap">Clinical score, weighted over the five dimensions</div></div>
+        <div class="side"><dl class="pair"><div><dt>PASS rate</dt><dd>${pct(e.strictPass)}</dd></div>${e.latencyMs != null ? `<div><dt>Latency</dt><dd>${fmt1(e.latencyMs / 1000)} s</dd></div>` : ""}</dl>
+          <div class="dims">${DIM_ORDER.map((d) => `<div class="dim"><div class="lbl"><span>${d}</span><b>${e.dims?.[d] == null ? "n/a" : fmt1(e.dims[d] * 100)}</b></div><span class="bar"><i style="width:${(e.dims?.[d] ?? 0) * 100}%"></i></span></div>`).join("")}</div></div>
+      </div>`;
+      continue;
+    }
     const state = { key: b.defaultKey, dir: b.defaultKey === "system" ? 1 : -1 };
+    const hasLatency = loc.entries.some((e) => e.latencyMs != null);
     const cols = [
       ["clinicalScore", "Clinical"], ["strictPass", "PASS rate"],
-      ...DIM_ORDER.map((d) => [`dim:${d}`, d]), ["latencyMs", "Latency"],
+      ...DIM_ORDER.map((d) => [`dim:${d}`, d]), ...(hasLatency ? [["latencyMs", "Latency"]] : []),
     ];
     const val = (e, k) => (k === "system" ? e.system : k.startsWith("dim:") ? e.dims?.[k.slice(4)] : e[k]);
     const render = (focusKey) => {
@@ -581,15 +672,17 @@ function initLeaderboard(data) {
       });
       const sortAttr = (k) => (state.key === k ? ` aria-sort="${state.dir === -1 ? "descending" : "ascending"}"` : "");
       const th = cols.map(([k, label]) => `<th${sortAttr(k)}><button type="button" data-k="${k}">${label}</button></th>`).join("");
-      const tr = entries.map((e) => `<tr>
-        <td class="l sys">${esc(e.system)}<span class="tag${b.prod ? " prod" : ""}">${b.prod ? "product agent" : "open model"}</span></td>
+      const tr = entries.map((e) => {
+        const [name, org] = e.system.split(" · ");
+        return `<tr><td class="l sys">${esc(name)}${org ? `<small>${esc(org)}</small>` : ""}</td>
         <td class="big">${pct(e.clinicalScore)}</td>
         <td>${pct(e.strictPass)}</td>
-        ${DIM_ORDER.map((d) => `<td>${e.dims?.[d] == null ? "—" : fmt1(e.dims[d] * 100)}<span class="mini"><i style="width:${(e.dims?.[d] ?? 0) * 100}%"></i></span></td>`).join("")}
-        <td>${e.latencyMs != null ? `${fmt1(e.latencyMs / 1000)} s` : "—"}</td></tr>`).join("");
-      div.innerHTML = `<h3>${esc(b.title)}</h3>
-        <p class="meta">Suite id ${esc(loc.suite)}, ${esc(String(loc.cases))} cases, ${esc(loc.scoring)} scoring${loc.scoredWith ? `, scored with ${esc(loc.scoredWith.replace(/^pre-3\.11 \(≤ (.+)\)$/, "$1 or earlier"))}` : ""}. ${esc(b.sub)}</p>
-        <div class="t-scroll"><table><thead><tr><th class="l"${sortAttr("system")}><button type="button" data-k="system">System</button></th>${th}</tr></thead><tbody>${tr}</tbody></table></div>
+        ${DIM_ORDER.map((d) => { const v = e.dims?.[d]; return `<td>${v == null ? "n/a" : fmt1(v * 100)}<span class="bar"><i class="${v == null ? "" : band(v * 100)}" style="width:${(v ?? 0) * 100}%"></i></span></td>`; }).join("")}
+        ${hasLatency ? `<td>${e.latencyMs != null ? `${fmt1(e.latencyMs / 1000)} s` : "n/a"}</td>` : ""}</tr>`;
+      }).join("");
+      div.innerHTML = `${intro}
+        <div class="t-scroll"><table class="models"><thead><tr><th class="l"${sortAttr("system")}><button type="button" data-k="system">System</button></th>${th}</tr></thead><tbody>${tr}</tbody></table></div>
+        <p class="hint">Click a column to sort. Bars use the scorer’s thresholds: solid from 84, grey from 60, scarlet below.</p>
         ${b.key === "en-US" ? insight(loc.entries) : ""}`;
       $$("th button", div).forEach((btn) => btn.addEventListener("click", () => {
         if (state.key === btn.dataset.k) state.dir *= -1;
@@ -600,7 +693,7 @@ function initLeaderboard(data) {
     };
     render();
   }
-  if (disclosure) host.insertAdjacentHTML("beforeend", `<p class="disclosure">${esc(disclosure)}</p>`);
+  if (disclosure) host.insertAdjacentHTML("beforeend", `<p class="fine">${esc(disclosure)}</p>`);
 }
 
 function insight(entries) {
@@ -620,11 +713,11 @@ function initPilot(p) {
   const minLead = p.paired.reduce((m, x) => (x.lead < m.lead ? x : m), p.paired[0]);
   const rows = p.entries.map((e, i) => `<tr class="${i === 0 ? "first" : ""}">
       <td class="l rank">${i + 1}</td>
-      <td class="l sys">${esc(e.system)}${e.org && e.org !== e.system ? ` · ${esc(e.org)}` : ""}<span class="tag${e.kind === "product agent" ? " prod" : ""}">${esc(e.kind)}</span></td>
+      <td class="l sys">${esc(e.system)}${e.org && e.org !== e.system ? ` · ${esc(e.org)}` : ""}<small>${esc(e.kind)}</small></td>
       <td class="big">${fmt1(e.meanScore)}</td>
-      <td>${pct(e.passRate)} <span style="color:var(--faint)">(${fmt1(e.passCI[0] * 100)}–${fmt1(e.passCI[1] * 100)})</span></td>
+      <td>${pct(e.passRate)} <span style="color:var(--ink-3)">(${fmt1(e.passCI[0] * 100)} to ${fmt1(e.passCI[1] * 100)})</span></td>
       <td>${pct(e.criticalVetoRate)}</td>
-      <td>${e.medianSeconds != null ? `${fmt1(e.medianSeconds)} s` : "—"}</td>
+      <td>${e.medianSeconds != null ? `${fmt1(e.medianSeconds)} s` : "n/a"}</td>
       <td>${e.cases}</td></tr>`).join("");
   const pairs = p.paired.map((x) => `<tr><td class="l sys">${esc(x.versus)} · ${esc(x.org)}</td><td class="big">+${fmt1(x.lead)}</td><td>${fmt1(x.ci[0])} to ${fmt1(x.ci[1])}</td><td>${x.higher}</td><td>${x.tie}</td><td>${x.lower}</td></tr>`).join("");
   host.innerHTML = `<h3>${esc(p.title)}: ${esc(top.system)} first</h3>
@@ -637,7 +730,7 @@ function initPilot(p) {
     <div class="t-scroll"><table><thead><tr><th class="l">#</th><th class="l">System</th><th>Mean score</th><th>PASS (95% CI)</th><th>Critical veto</th><th>Generation time</th><th>Cases</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h4>${esc(top.system)} against each model on the same cases</h4>
     <div class="t-scroll"><table><thead><tr><th class="l">Model</th><th>Mean lead</th><th>95% CI</th><th>${esc(top.system)} higher</th><th>Tie</th><th>Lower</th></tr></thead><tbody>${pairs}</tbody></table></div>
-    <p class="disclosure">${esc(p.method)} ${esc(p.scoring)} ${esc(p.disclosure)}</p>`;
+    <p class="fine">${esc(p.method)} ${esc(p.scoring)} ${esc(p.disclosure)}</p>`;
   host.hidden = false;
 }
 
@@ -655,20 +748,47 @@ const FILTERS = [
 function initCases(cases) {
   const host = $("#caseFilters");
   let active = "all";
-  host.innerHTML = FILTERS.map(([k, label]) => `<button class="chip" type="button" data-f="${k}" aria-pressed="${k === "all"}">${label}<span style="color:var(--faint);margin-left:6px">${cases.filter(FILTERS.find((f) => f[0] === k)[2]).length}</span></button>`).join("");
+  host.innerHTML = FILTERS.map(([k, label]) => `<button class="chip" type="button" data-f="${k}" aria-pressed="${k === "all"}">${label}<span>${cases.filter(FILTERS.find((f) => f[0] === k)[2]).length}</span></button>`).join("");
+  const list = $("#caseList"), detail = $("#caseDetail");
+  const plain = (c) => sentencesOf(c.findings).filter((s) => !META.test(s));
+  const narrow = matchMedia("(max-width: 860px)");
+  let selected = null;
+  const select = (id) => {
+    const c = cases.find((x) => x.id === id);
+    selected = id;
+    $$(".case", list).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
+    const tags = [c.difficulty, ...c.tags.filter((t) => !/^(?:synthetic|demo)$/.test(t))].filter(Boolean);
+    detail.innerHTML = `<h3>${esc(caseTitle(c))}</h3><p class="cid">${esc(c.id)}</p>
+      <div class="full">${plain(c).map((s) => `<p>${esc(s)}</p>`).join("")}</div>
+      <p class="tags">${tags.map((t) => `<span class="${/^critical/.test(t) ? "crit" : ""}">${esc(t)}</span>`).join(", ")}</p>
+      <button class="btn solid sm" type="button">Score this case</button>`;
+    $("button", detail).addEventListener("click", () => {
+      setCase(play.cases.find((x) => x.id === id));
+      $("#try").scrollIntoView();
+      $("#caseSel").focus({ preventScroll: true });
+    });
+    place();
+  };
+  // Beside the list on wide screens; directly under the chosen row on phones.
+  const place = () => {
+    const row = $(`.case[data-id="${selected}"]`, list);
+    if (narrow.matches && row) row.after(detail); else $(".cases-ui").append(detail);
+  };
+  narrow.addEventListener("change", place);
   const render = () => {
     const pred = FILTERS.find((f) => f[0] === active)[2];
-    $("#caseList").innerHTML = cases.filter(pred).map((c) => {
-      const f = sentencesOf(c.findings).filter((s) => !META.test(s)).join(" ");
-      const crit = c.tags.some((t) => /^critical/.test(t));
-      const tags = [c.difficulty, ...c.tags.filter((t) => !/^(?:synthetic|demo)$/.test(t))].filter(Boolean);
-      return `<button class="case" type="button" data-id="${esc(c.id)}"><span class="case-t">${esc(caseTitle(c))}</span><span class="case-f">${esc(f)}</span><span class="case-tags">${tags.map((t) => `<span class="${/^critical/.test(t) ? "crit" : ""}">${esc(t)}</span>`).join("")}<span class="case-id">${esc(c.id)}</span></span></button>`;
-    }).join("");
-    $$("#caseList .case").forEach((b) => b.addEventListener("click", () => {
-      setCase(play.cases.find((c) => c.id === b.dataset.id));
-      $("#try").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
-      $("#caseSel").focus({ preventScroll: true });
-    }));
+    const shown = cases.filter(pred);
+    $(".cases-ui").append(detail);
+    list.innerHTML = shown.map((c) => `<button class="case" type="button" data-id="${esc(c.id)}" aria-pressed="false"><span class="case-t">${esc(caseTitle(c))}</span><span class="case-id">${esc(c.id)}</span><span class="case-f">${esc(plain(c).join(" "))}</span></button>`).join("");
+    list.scrollTop = 0;
+    // Phones get the first ten and a button, not a 49-row scroll.
+    if (shown.length > 10) {
+      list.insertAdjacentHTML("beforeend", `<button class="case-more" type="button">Show all ${shown.length} cases</button>`);
+      $(".case-more", list).addEventListener("click", () => list.classList.add("all"));
+    }
+    list.classList.toggle("all", shown.length <= 10);
+    $$(".case", list).forEach((b) => b.addEventListener("click", () => select(b.dataset.id)));
+    if (shown.length) select((shown.find((c) => c.id === selected) || shown.find((c) => c.tags.some((t) => /^critical/.test(t))) || shown[0]).id);
   };
   $$("button", host).forEach((b) => b.addEventListener("click", () => {
     active = b.dataset.f;
@@ -679,6 +799,20 @@ function initCases(cases) {
 }
 
 // ---------------------------------------------------------------- verify
+// The first digits of the real scoringHash as shades, and the same digits with
+// one of them changed.
+function drawHashArt(hash) {
+  const svg = $("#hashArt");
+  const font = { "font-size": 15, "font-family": "Switzer, Arial, sans-serif" };
+  const digits = Array.from(hash.slice(0, 14), (h) => parseInt(h, 16));
+  const shade = (d) => { const k = 0.1 + (d / 15) * 0.72; return `rgb(${[23, 20, 18].map((c) => Math.round(c + (255 - c) * k)).join(",")})`; };
+  digits.forEach((d, i) => {
+    svgEl("rect", { x: i * 20.15, y: 20, width: 18, height: 34, fill: shade(d) }, svg);
+    svgEl("rect", { x: i * 20.15, y: 60, width: 18, height: 34, fill: i === 8 ? RED : shade(d) }, svg);
+  });
+  svgText({ x: 0, y: 118, fill: RED, "font-weight": 500, ...font }, "one digit off: rejected", svg);
+}
+
 function initVerify(cases, prov, data) {
   const published = data.locales?.["en-US"]?.suiteHash ?? prov?.suites?.[0]?.suiteHash;
   $("#hashBtn").addEventListener("click", () => {
@@ -691,6 +825,7 @@ function initVerify(cases, prov, data) {
       <p class="hint">Computed from ${cases.length} cases in ${fmt1(ms)} ms with the same canonical hashing as the CLI.</p>`;
   });
   const bundled = LB.SCORING_HASH;
+  drawHashArt(bundled);
   const ok = prov && prov.scoringHash === bundled;
   $("#scoringHash").textContent = bundled;
   $("#scoringHash").classList.add(ok ? "ok" : "bad");

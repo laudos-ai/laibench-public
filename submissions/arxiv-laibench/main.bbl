@@ -1,0 +1,190 @@
+\begin{thebibliography}{21}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[{European Society of Radiology}(2023)]{ESR2023}
+{European Society of Radiology}.
+\newblock {ESR paper on structured reporting in radiology -- update 2023}.
+\newblock \emph{Insights into Imaging}, 14\penalty0 (1), 2023.
+\newblock \doi{10.1186/s13244-023-01560-0}.
+\newblock URL \url{https://doi.org/10.1186/s13244-023-01560-0}.
+
+\bibitem[{Radiological Society of North
+  America}(2026{\natexlab{a}})]{RSNARadReport}
+{Radiological Society of North America}.
+\newblock {RadReport reporting templates}, 2026{\natexlab{a}}.
+\newblock URL
+  \url{https://www.rsna.org/practice-tools/data-tools-and-standards/radreport-reporting-templates}.
+\newblock Accessed May 11, 2026.
+
+\bibitem[{Radiological Society of North
+  America}(2026{\natexlab{b}})]{RSNARadLex}
+{Radiological Society of North America}.
+\newblock {RadLex radiology lexicon}, 2026{\natexlab{b}}.
+\newblock URL
+  \url{https://www.rsna.org/practice-tools/data-tools-and-standards/radlex-radiology-lexicon}.
+\newblock Accessed May 11, 2026.
+
+\bibitem[{Radiological Society of North
+  America}(2026{\natexlab{c}})]{RSNARadElement}
+{Radiological Society of North America}.
+\newblock {RadElement common data elements}, 2026{\natexlab{c}}.
+\newblock URL
+  \url{https://www.rsna.org/practice-tools/data-tools-and-standards/radelement-common-data-elements}.
+\newblock Accessed May 11, 2026.
+
+\bibitem[{Regenstrief Institute and Radiological Society of North
+  America}(2025)]{LOINCRSNAPlaybook}
+{Regenstrief Institute and Radiological Society of North America}.
+\newblock {LOINC/RSNA Radiology Playbook User Guide}, 2025.
+\newblock URL
+  \url{https://loinc.org/kb/users-guide/loinc-rsna-radiology-playbook-user-guide/}.
+\newblock Accessed May 11, 2026.
+
+\bibitem[Fardon et~al.(2014)Fardon, Williams, Dohring, Murtagh,
+  Gabriel~Rothman, and Sze]{Fardon2014}
+David~F. Fardon, Alan~L. Williams, Edward~J. Dohring, F.~Reed Murtagh,
+  Stephen~L. Gabriel~Rothman, and Gordon~K. Sze.
+\newblock Lumbar disc nomenclature: version 2.0.
+\newblock \emph{The Spine Journal}, 14\penalty0 (11):\penalty0 2525--2545,
+  2014.
+\newblock \doi{10.1016/j.spinee.2014.04.022}.
+\newblock URL \url{https://doi.org/10.1016/j.spinee.2014.04.022}.
+
+\bibitem[Lee et~al.(2011)Lee, Lee, Choi, Oh, and Kang]{Lee2011}
+Guen~Young Lee, Joon~Woo Lee, Hee~Seok Choi, Kyoung-Jin Oh, and Heung~Sik Kang.
+\newblock A new grading system of lumbar central canal stenosis on {MRI}: an
+  easy and reliable method.
+\newblock \emph{Skeletal Radiology}, 40\penalty0 (8):\penalty0 1033--1039,
+  2011.
+\newblock URL \url{https://doi.org/10.1007/s00256-011-1102-x}.
+
+\bibitem[Lee et~al.(2010)Lee, Lee, Yeom, Kim, Kim, Chung, and Kang]{Lee2010}
+Seunghun Lee, Joon~Woo Lee, Jin~Sup Yeom, Ki-Jeong Kim, Hyun-Jib Kim, Soo~Kyo
+  Chung, and Heung~Sik Kang.
+\newblock A practical {MRI} grading system for lumbar foraminal stenosis.
+\newblock \emph{American Journal of Roentgenology}, 194\penalty0 (4):\penalty0
+  1095--1098, 2010.
+\newblock URL \url{https://doi.org/10.2214/AJR.09.2772}.
+
+\bibitem[Tessler et~al.(2017)Tessler, Middleton, Grant, Hoang, Berland, Teefey,
+  et~al.]{Tessler2017}
+Franklin~N. Tessler, William~D. Middleton, Edward~G. Grant, Jenny~K. Hoang,
+  Lincoln~L. Berland, Sharlene~A. Teefey, et~al.
+\newblock {ACR} thyroid imaging, reporting and data system ({TI-RADS}): White
+  paper of the {ACR} {TI-RADS} committee.
+\newblock \emph{Journal of the American College of Radiology}, 14\penalty0
+  (5):\penalty0 587--595, 2017.
+\newblock URL \url{https://doi.org/10.1016/j.jacr.2017.01.046}.
+
+\bibitem[MacMahon et~al.(2017)MacMahon, Naidich, Goo, Lee, Leung, Mayo,
+  et~al.]{MacMahon2017}
+Heber MacMahon, David~P. Naidich, Jin~Mo Goo, Kyung~Soo Lee, Ann N.~C. Leung,
+  John~R. Mayo, et~al.
+\newblock Guidelines for management of incidental pulmonary nodules detected on
+  {CT} images: From the {Fleischner Society} 2017.
+\newblock \emph{Radiology}, 284\penalty0 (1):\penalty0 228--243, 2017.
+\newblock URL \url{https://doi.org/10.1148/radiol.2017161659}.
+
+\bibitem[Sloan et~al.(2024)Sloan, Clatworthy, Simpson, and
+  Mirmehdi]{Sloan2024ARRG}
+Phillip Sloan, Philip Clatworthy, Edwin Simpson, and Majid Mirmehdi.
+\newblock {Automated Radiology Report Generation: A Review of Recent Advances}.
+\newblock \emph{IEEE Reviews in Biomedical Engineering}, 2024.
+\newblock \doi{10.48550/arXiv.2405.10842}.
+\newblock URL \url{https://arxiv.org/abs/2405.10842}.
+\newblock arXiv:2405.10842.
+
+\bibitem[Delbrouck et~al.(2025)Delbrouck, Xu, Moll, Thomas, Chen, Ostmeier,
+  Azhar, Li, Johnston, Bluethgen, Reis, Muneer, Varma, and
+  Langlotz]{Delbrouck2025SRRG}
+Jean-Benoit Delbrouck, Justin Xu, Johannes Moll, Alois Thomas, Zhihong Chen,
+  Sophie Ostmeier, Asfandyar Azhar, Kelvin~Zhenghao Li, Andrew Johnston,
+  Christian Bluethgen, Eduardo~Pontes Reis, Mohamed~S. Muneer, Maya Varma, and
+  Curtis Langlotz.
+\newblock {Automated Structured Radiology Report Generation}.
+\newblock In \emph{Proceedings of the 63rd Annual Meeting of the Association
+  for Computational Linguistics}, pages 26813--26829, 2025.
+\newblock \doi{10.18653/v1/2025.acl-long.1301}.
+\newblock URL \url{https://aclanthology.org/2025.acl-long.1301/}.
+
+\bibitem[Kang et~al.(2025)Kang, Lee, Jung, Kim, Kim, and Joo]{Kang2025Context}
+Seongjae Kang, Dong~Bok Lee, Juho Jung, Dongseop Kim, Won~Hwa Kim, and Sunghoon
+  Joo.
+\newblock {Automated Structured Radiology Report Generation with Rich Clinical
+  Context}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2510.00428}.
+\newblock arXiv:2510.00428.
+
+\bibitem[Li et~al.(2025)Li, Liu, Wang, Liang, Liu, Wang, and
+  Zhou]{Li2025SRRGBench}
+Yingshu Li, Yunyi Liu, Zhanyu Wang, Xinyu Liang, Lingqiao Liu, Lei Wang, and
+  Luping Zhou.
+\newblock {S-RRG-Bench: Structured Radiology Report Generation with
+  Fine-Grained Evaluation Framework}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2508.02082}.
+\newblock arXiv:2508.02082.
+
+\bibitem[Niu et~al.(2024)Niu, Tanveer, Islam, Kaviani, Lyu, Kalra, Whitlow, and
+  Wang]{Niu2024DynamicTemplate}
+Chuang Niu, Md~Sayed Tanveer, Md~Zabirul Islam, Parisa Kaviani, Qing Lyu,
+  Mannudeep~K. Kalra, Christopher~T. Whitlow, and Ge~Wang.
+\newblock {Development and Validation of a Large Language Model for Generating
+  Fully-Structured Radiology Reports}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2409.18319}.
+\newblock arXiv:2409.18319.
+
+\bibitem[Srivastava et~al.(2026)Srivastava, Bhosale, Doermann, and
+  Gao]{Srivastava2026CWCD}
+Shantam Srivastava, Mahesh Bhosale, David Doermann, and Mingchen Gao.
+\newblock {CWCD: Category-Wise Contrastive Decoding for Structured Medical
+  Report Generation}, 2026.
+\newblock URL \url{https://arxiv.org/abs/2604.10410}.
+\newblock arXiv:2604.10410; accepted to MIDL 2026.
+
+\bibitem[Delbrouck et~al.(2024)Delbrouck, Chambon, Chen, Varma, Johnston,
+  Blankemeier, Van~Veen, Bui, Truong, and Langlotz]{Delbrouck2024RadGraphXL}
+Jean-Benoit Delbrouck, Pierre Chambon, Zhihong Chen, Maya Varma, Andrew
+  Johnston, Louis Blankemeier, Dave Van~Veen, Tan Bui, Steven Truong, and
+  Curtis Langlotz.
+\newblock {RadGraph-XL: A Large-Scale Expert-Annotated Dataset for Entity and
+  Relation Extraction from Radiology Reports}.
+\newblock In \emph{Findings of the Association for Computational Linguistics:
+  ACL 2024}, pages 12902--12915, 2024.
+\newblock \doi{10.18653/v1/2024.findings-acl.765}.
+\newblock URL \url{https://aclanthology.org/2024.findings-acl.765/}.
+
+\bibitem[Cover and Thomas(2001)]{Cover2001}
+Thomas~M. Cover and Joy~A. Thomas.
+\newblock \emph{Elements of Information Theory}.
+\newblock Wiley, 2001.
+\newblock URL \url{https://doi.org/10.1002/0471200611}.
+
+\bibitem[Paraiso~Ribeiro(2027)]{Ladder2027}
+Natan Paraiso~Ribeiro.
+\newblock A public discrimination ladder for finding-to-report fidelity, 2027.
+\newblock URL \url{https://doi.org/10.5281/zenodo.25872610}.
+\newblock Preprint, Zenodo.
+
+\bibitem[Paraiso~Ribeiro et~al.(2027{\natexlab{a}})Paraiso~Ribeiro,
+  Paraiso~Ribeiro, Alba~Herrera, and Akira]{Adjud2027}
+Natan Paraiso~Ribeiro, Petrus Paraiso~Ribeiro, Stephanie Alba~Herrera, and
+  Francisco Akira.
+\newblock Radiologist adjudication and inter-rater agreement for automated
+  radiology report scoring: A study protocol, 2027{\natexlab{a}}.
+\newblock URL \url{https://doi.org/10.5281/zenodo.25872614}.
+\newblock Preprint, Zenodo.
+
+\bibitem[Paraiso~Ribeiro et~al.(2027{\natexlab{b}})Paraiso~Ribeiro,
+  Paraiso~Ribeiro, Alba~Herrera, and Akira]{Holdout2027}
+Natan Paraiso~Ribeiro, Petrus Paraiso~Ribeiro, Stephanie Alba~Herrera, and
+  Francisco Akira.
+\newblock External validation of finding-to-report faithfulness scoring across
+  sites and equipment: A hidden-holdout protocol, 2027{\natexlab{b}}.
+\newblock URL \url{https://doi.org/10.5281/zenodo.25872616}.
+\newblock Preprint, Zenodo.
+
+\end{thebibliography}

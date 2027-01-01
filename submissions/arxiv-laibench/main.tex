@@ -1,277 +1,245 @@
 \documentclass[11pt]{article}
-
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{booktabs}
-\usepackage{geometry}
-\usepackage{hyperref}
-\usepackage{enumitem}
-\usepackage{xcolor}
-\usepackage{microtype}
-\geometry{margin=1in}
-\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
-
-\title{Beyond Templates: A Compositional Model and Lower Bound for Radiology Report Variability}
-\author{
-  Natan Paraiso Ribeiro, MD \quad Petrus Paraiso Ribeiro, MD \quad Stephanie Alba Herrera, MD \\
-  Francisco Akira, MD \quad Raquel Moreno, MD \\[6pt]
-  \normalsize Laudos.AI Research \quad\textbullet\quad \texttt{oi@laudos.ai}
-}
-\date{Draft version -- May 2026}
-
+\usepackage{style}
+\runninghead{Beyond Templates \textbullet\ doi:10.5281/zenodo.25872608}
+\hypersetup{pdftitle={Beyond Templates: A Compositional Model and Lower Bound for Radiology Report Variability},pdfauthor={N. Paraiso Ribeiro, P. Paraiso Ribeiro, S. Alba Herrera, F. Akira}}
 \begin{document}
-\maketitle
-
-\begin{abstract}
-Radiology reporting is often framed as template selection, dictation, or free-text generation. This framing is incomplete. Diagnostic reports are rendered from a high-dimensional clinical state space involving modality, protocol, anatomy, indication, technique, findings, quantitative attributes, temporal comparison, diagnostic impression, recommendations, and local reporting style. Static template libraries improve standardization, but they attempt to pre-author report outputs in a space whose clinically meaningful variants grow combinatorially. We introduce a formal model of radiology report variability, define the Report Space Lower Bound (RSLB) and a log-scale Radiology Report Variability Index (RRVI), and compare the asymptotic scaling of template enumeration with compositional report generation. The model shows that even conservative subsets of mutually compatible reporting variables can exceed the practical capacity of manually maintained template catalogs by several orders of magnitude. We then propose a compositional report-engine architecture based on protocol ontologies, anatomy graphs, finding libraries, attribute schemas, clinical constraints, impression logic, consistency validation, and report rendering. The claim is not that templates are useless. Rather, templates are useful as presentation surfaces, but they are the wrong unit of computational scale. A scalable reporting system should represent report-relevant clinical state and render reports from constrained semantic components.
+\begin{center}
+{\LARGE\bfseries\sffamily\color{ink} Beyond Templates: A Compositional Model and Lower Bound for Radiology Report Variability\par}
+\vspace{12pt}
+Natan Paraiso Ribeiro, MD \quad Petrus Paraiso Ribeiro, MD\\
+Stephanie Alba Herrera, MD \quad Francisco Akira, MD\\[5pt]
+{\small Laudos.AI Research \textbullet\ \href{mailto:oi@laudos.ai}{oi@laudos.ai}\\ Version 2.0, 1 January 2027 \textbullet\ \href{https://doi.org/10.5281/zenodo.25872608}{doi:10.5281/zenodo.25872608}}
+\end{center}
+\vspace{4pt}
+\begin{abstract}\noindent
+Radiology departments scale structured reporting by adding templates. We ask how far that can go. We model a report as the rendering of a constrained clinical state and prove three bounds on any template catalog. First, a catalog that stores finished reports needs at least one entry per clinically distinct state; we call the size of a conservative, mutually compatible subset of states the Report Space Lower Bound (RSLB) and its base-10 logarithm the Radiology Report Variability Index (RRVI). Second, letting the radiologist edit up to $r$ fields of a template lowers the requirement only by the size of a Hamming ball, which gives a covering bound for editable templates. Third, when most findings are normal, a catalog can still match many studies, and we give the exact best case. We apply the bounds to domains taken from published lexicons. A lumbar spine MRI described only by disc contour, central canal grade and right and left foraminal grade at five levels has $193^5\approx2.7\times10^{11}$ distinct states (RRVI 11.4). If the radiologist may rewrite two of the five levels, a catalog still needs at least 724,526 templates. In a 12-slot model, the best 1,000-template catalog matches 94\% of studies when 0.6 slots are abnormal on average and 18\% when 3.6 are, and it matches no study with three or more abnormal slots. A compositional renderer covers the whole lumbar space with 19 text fragments; one million random states were rendered and parsed back without error. Templates are an efficient tool for the mostly normal study. For studies with several abnormal findings, the unit that scales is the validated semantic component.
 \end{abstract}
-
-\paragraph{Keywords.} radiology reporting; structured reporting; report generation; templates; clinical informatics; combinatorial modeling; semantic components; large language models.
+\noindent{\small\textbf{Keywords:} radiology reporting; structured reporting; templates; report generation; combinatorial modeling; covering bound; clinical informatics.}
 
 \section{Introduction}
-Radiology reports are compact textual artifacts derived from complex clinical and imaging states. A report for a single procedure may depend on indication, protocol, technique, anatomic coverage, findings, measurements, temporal comparison, diagnostic impression, recommendations, and institution-specific style. Conventional reporting systems frequently treat this task as free dictation, template selection, or automated text generation. Each view captures part of the problem, but none directly represents the underlying combinatorial structure of reporting.
+A radiology report condenses an indication, a protocol, an anatomic survey, measurements, a comparison with prior studies and a diagnostic judgment into a page of text. Most reporting systems help the radiologist produce that page in one of three ways: dictation, template selection or automatic text generation. Template selection is the usual route to structured reporting, and professional societies support it for completeness and consistency \cite{ESR2023}. RSNA's RadReport library offers templates for common procedures, many of them built on RadLex terms and RadElement common data elements \cite{RSNARadReport,RSNARadLex,RSNARadElement}, and the LOINC/RSNA Radiology Playbook standardizes procedure names \cite{LOINCRSNAPlaybook}. Adoption is still partial. The European Society of Radiology's 2023 update reports limited use of templates across institutions and points to interoperable formats and language models as the next step \cite{ESR2023}.
 
-Structured reporting initiatives have demonstrated the value of standardization. RSNA's RadReport library provides reporting templates for common radiology procedures and many templates incorporate RadLex terminology and RadElement common data elements \cite{RSNARadReport}. The LOINC/RSNA Radiology Playbook and RadLex initiatives address the variation in procedure naming and terminology across radiology departments \cite{LOINCRSNAPlaybook,RSNARadLex}. The European Society of Radiology has emphasized the potential of structured reporting while also noting that clinical adoption remains incomplete, cross-institutional template use is limited, and consensus on technical standards is still missing \cite{ESR2023}. These facts suggest that reporting is not merely a content-authoring problem; it is a representation and composition problem.
+Anyone who has maintained a template library knows the maintenance problem: every new combination of findings asks for another template or another branch inside an existing one. This paper puts numbers on that experience. We treat reporting as constrained combinatorial generation and ask how many templates a catalog needs, how much editing by the radiologist reduces that number, and in which studies a catalog is enough.
 
-The central thesis of this paper is that radiology reporting is not primarily a template-selection problem. It is a constrained combinatorial generation problem. Static templates can be effective for narrow protocols and for standardizing final presentation. However, when the system must support many procedures, findings, attributes, temporal comparisons, and reporting styles, pre-authoring every clinically meaningful output variant is not scalable. A compositional report engine instead represents reusable semantic units and renders a report from a validated clinical state.
-
-This paper makes four contributions:
-\begin{enumerate}[leftmargin=*]
-    \item A formal definition of report-relevant clinical state and report space.
-    \item A lower-bound estimate, the Report Space Lower Bound (RSLB), with a log-scale Radiology Report Variability Index (RRVI).
-    \item A scaling comparison between static template enumeration and compositional report generation.
-    \item A system architecture and evaluation protocol for a compositional radiology report engine.
+The contributions are:
+\begin{enumerate}
+\item a formal definition of the clinical state behind a report, and of a conservative lower bound (RSLB) and index (RRVI) for its variability;
+\item a covering bound for \emph{editable} templates, which answers the objection that nobody uses a template verbatim;
+\item an exact best-case coverage result for studies in which most findings are normal, which shows where templates work well;
+\item values of the bounds for three procedures whose domains come from published lexicons;
+\item a working compositional renderer for one of them, with an exhaustive check at the level of each slot and a round-trip test on one million states;
+\item a reference architecture and an evaluation protocol for compositional report engines.
 \end{enumerate}
+The work is formal. It measures the size of a representation problem. It makes no claim about diagnostic accuracy or patient outcomes.
 
-The intended contribution is conceptual and formal. We do not claim to enumerate all possible reports or to replace physician judgment. We estimate conservative lower bounds for clinically meaningful report states and use them to motivate a different computational unit of scale.
+\section{Related work}
+\paragraph{Structured reporting and terminologies.} RadReport, RadLex, RadElement and the Playbook supply the vocabulary that any structured approach needs \cite{RSNARadReport,RSNARadLex,RSNARadElement,LOINCRSNAPlaybook}. Common data elements are close in spirit to this paper, since each one fixes a question and its allowed answers. Disease-specific lexicons go further and define the values themselves. We use five of them here: lumbar disc nomenclature \cite{Fardon2014}, MRI grading of lumbar central canal \cite{Lee2011} and foraminal stenosis \cite{Lee2010}, ACR TI-RADS \cite{Tessler2017} and the Fleischner Society nodule categories \cite{MacMahon2017}.
 
-\section{Background and Related Work}
+\paragraph{Automated report generation.} Recent surveys cover deep learning methods, datasets and metrics for report generation \cite{Sloan2024ARRG}. Structured generation is now a task of its own, with datasets and evaluation methods \cite{Delbrouck2025SRRG,Kang2025Context,Li2025SRRGBench}, template-constrained language models for lung cancer screening \cite{Niu2024DynamicTemplate} and category-wise decoding \cite{Srivastava2026CWCD}. Information extraction resources such as RadGraph-XL provide entities and relations at scale \cite{Delbrouck2024RadGraphXL}. These papers address how to generate, structure or score a report. We address what has to be stored for a reporting system to cover the reports that a procedure can require.
 
-\subsection{Structured reporting and terminology standards}
-Structured reporting has long been proposed as a mechanism to reduce ambiguity, improve completeness, enable downstream analytics, and standardize communication. RadReport, RadLex, RadElement common data elements, and the LOINC/RSNA Radiology Playbook represent important infrastructure for this effort \cite{RSNARadReport,RSNARadLex,LOINCRSNAPlaybook}. Common data elements are particularly relevant because they define standardized questions and allowable answers for observations, supporting reporting, decision support, and data analysis \cite{RSNARadElement}.
-
-The ESR's 2023 update describes both the promise and the limited routine adoption of structured reporting. It notes that structured reporting has substantial potential to improve service quality, but that cross-institutional template applications and usage incentives remain limited; it also highlights interoperable formats such as FHIR and the future relevance of large language models for workflow integration \cite{ESR2023}. This supports the view that the next step is not simply more static templates, but a reporting representation that can interoperate with clinical data standards and adapt to local workflow.
-
-\subsection{Automated radiology report generation}
-Recent work in automated radiology report generation focuses on deep learning architectures, multimodal models, datasets, knowledge integration, and evaluation metrics \cite{Sloan2024ARRG}. Structured radiology report generation has become an active subproblem. Delbrouck et al. introduced a structured radiology report generation task that reformulates free-text reports into a standardized format, with new datasets and evaluation methods \cite{Delbrouck2025SRRG}. Niu et al. developed a dynamic-template-constrained large language model for fully structured lung cancer screening reports, reporting high cross-institutional performance in converting free-text reports into structured reports \cite{Niu2024DynamicTemplate}. Other recent work has emphasized rich clinical context, fine-grained structured evaluation, and category-wise modular decoding \cite{Kang2025Context,Li2025SRRGBench,Srivastava2026CWCD}. Information extraction resources such as RadGraph-XL further illustrate the importance of structured entities and relations in radiology text \cite{Delbrouck2024RadGraphXL}.
-
-These works are complementary to the present paper. They address generation, structuring, extraction, and evaluation. The contribution here is to formalize why static output enumeration is an insufficient scaling primitive for radiology reporting and to define a compositional alternative.
-
-\section{Problem Definition}
-
-Let $p$ denote a radiology procedure. A procedure-specific reporting model can be represented by the tuple
+\section{Model}
+\label{sec:model}
+For a procedure $p$, let $f_1,\dots,f_n$ be its finding slots and let study-level variables record indication, technique, comparison and local style. A \emph{clinical state} is a tuple
 \begin{equation}
-    \mathcal{R}_p = (M_p, P_p, A_p, I_p, T_p, F_p, Q_p, C_p, D_p, S_p),
+x=(i,t,c,s,z_1,\dots,z_n),
 \end{equation}
-where $M_p$ is the imaging modality, $P_p$ is the procedure or protocol, $A_p$ is the relevant anatomy set, $I_p$ is the set of indications, $T_p$ is the set of technique variants, $F_p$ is the set of finding slots, $Q_p$ contains finding-level attribute domains, $C_p$ is the temporal comparison domain, $D_p$ is the diagnostic impression domain, and $S_p$ denotes style or institution-specific rendering conventions.
-
-A report-relevant clinical state is a structured object
+where $i$, $t$, $c$ and $s$ are the indication, technique, comparison and style, and $z_j$ is the state of slot $f_j$: normal, absent, not evaluated, or abnormal with attributes such as size, location, side, severity, signal, morphology, certainty or interval change. Let $\mathcal X_p$ be the Cartesian product of all variable domains. A constraint predicate $\Gamma_p:\mathcal X_p\to\{0,1\}$ accepts the states that are internally consistent and compatible with the procedure. The \emph{report space} is
 \begin{equation}
-    x = (i,t,c,s, z_1, z_2, \ldots, z_n),
+\Omega_p=\{x\in\mathcal X_p:\Gamma_p(x)=1\}.
 \end{equation}
-where $i \in I_p$, $t \in T_p$, $c \in C_p$, $s \in S_p$, and each $z_j$ is the state of a finding slot $f_j \in F_p$. A finding slot may be normal, absent, not evaluated, or abnormal with attributes such as size, number, location, laterality, severity, density, signal, enhancement, morphology, certainty, or interval change.
+A renderer $\rho_p:\Omega_p\to\mathcal Y_p$ maps a state to a report, and a validator $\nu_p:\mathcal Y_p\times\Omega_p\to\{0,1\}$ decides whether a report agrees with a state.
 
-Not all combinations are clinically valid. Let
+\begin{definition}[Clinically distinct states]
+Two states are clinically distinct if they differ in at least one fact that could change interpretation, follow-up, management or downstream data extraction. Differences of wording alone do not count.
+\end{definition}
+
+We require a faithful renderer to give different reports to clinically distinct states. If two distinct states shared one text, the reader could not tell which of them was meant.
+
+\section{Three bounds on template catalogs}
+\subsection{Complete templates}
+Counting $\Omega_p$ exactly would require every clinical constraint. A lower bound avoids that. Choose variables $b_1,\dots,b_k$ with finite domains $V_1,\dots,V_k$ of pairwise clinically distinct values, such that every combination in $B=V_1\times\dots\times V_k$ satisfies $\Gamma_p$. Write $v_j=|V_j|$.
+
+\begin{definition}[RSLB and RRVI]
+$\displaystyle \mathrm{RSLB}(p;B)=\prod_{j=1}^{k}v_j,\qquad \mathrm{RRVI}(p;B)=\log_{10}\mathrm{RSLB}(p;B).$
+\end{definition}
+
+\noindent An RRVI of 6 means at least one million clinically distinct reports under the declared variables. Both quantities depend on $B$, so $B$ must always be reported with them.
+
+\begin{proposition}[Exact catalogs]
+\label{prop:exact}
+A catalog that contains a finished report for every state in $B$ has at least $\mathrm{RSLB}(p;B)$ entries.
+\end{proposition}
+\begin{proof}
+States in $B$ are pairwise clinically distinct, so a faithful renderer assigns them pairwise different reports. The catalog therefore holds $|B|=\prod_j v_j$ different entries.
+\end{proof}
+
+\subsection{Templates that the radiologist edits}
+In practice a template is a starting point. The radiologist picks the closest one and changes what differs. Suppose a template is a state in $B$ and that the radiologist may change at most $r$ of the $k$ variables. The number of states reachable from any template is
 \begin{equation}
-    \Gamma_p(x) \in \{0,1\}
-\end{equation}
-be a constraint predicate that accepts only internally consistent and procedure-compatible states. The exact report space is therefore
-\begin{equation}
-    \Omega_p = \{x \in X_p : \Gamma_p(x)=1\},
-\end{equation}
-where $X_p$ is the unconstrained Cartesian product of all report-relevant variables.
-
-A report renderer is a function
-\begin{equation}
-    \rho_p : \Omega_p \rightarrow \mathcal{Y}_p,
-\end{equation}
-where $\mathcal{Y}_p$ is the set of textual reports or structured report documents. A validator is a function
-\begin{equation}
-    \nu_p : \mathcal{Y}_p \times \Omega_p \rightarrow \{0,1\},
-\end{equation}
-which determines whether a rendered report is semantically consistent with the source state and with reporting constraints.
-
-Two report states $x_a$ and $x_b$ are clinically distinct if changing from $x_a$ to $x_b$ changes at least one report-relevant fact that could alter interpretation, follow-up, management, or downstream data extraction. This definition intentionally ignores purely stylistic variants unless style affects interpretability or institutional compliance.
-
-\section{Report Space Lower Bound}
-
-The exact cardinality $|\Omega_p|$ is difficult to compute because clinical constraints can be complex. For scalability analysis, exact enumeration is unnecessary. A lower bound is enough.
-
-Let $B_p = \{b_1,\ldots,b_k\}$ be a set of mutually compatible report-relevant variables for procedure $p$. Each variable $b_j$ has a finite domain $V_j$ of clinically distinct values. The variables in $B_p$ are chosen so that every combination in $\prod_j V_j$ satisfies the relevant subset of constraints. Then the Report Space Lower Bound is
-\begin{equation}
-    \mathrm{RSLB}(p;B_p) = \prod_{j=1}^{k} |V_j|.
+W_r=\sum_{\substack{S\subseteq\{1,\dots,k\}\\|S|\le r}}\ \prod_{j\in S}(v_j-1).
+\label{eq:ball}
 \end{equation}
 
-For interpretability across procedures, define the Radiology Report Variability Index as a log-scale score:
+\begin{proposition}[Editable templates]
+\label{prop:edit}
+If every state in $B$ can be reached from some template by changing at most $r$ variables, the catalog has at least $\lceil \mathrm{RSLB}(p;B)/W_r\rceil$ templates. Conversely, for a catalog of $M$ templates, some state in $B$ needs at least $r^\ast$ changes, where $r^\ast$ is the smallest $r$ with $M\,W_r\ge\mathrm{RSLB}(p;B)$.
+\end{proposition}
+\begin{proof}
+A state at distance exactly $|S|$ from a template differs from it on a set $S$ of variables, each of which takes one of $v_j-1$ other values, so a template reaches exactly $W_r$ states within distance $r$. The sets reached by $M$ templates cover $B$ only if $M\,W_r\ge|B|$. Both statements follow.
+\end{proof}
+This is the sphere-covering bound of coding theory applied to report states. It is a floor. Catalogs that reach it exactly rarely exist, so real requirements are higher.
+
+\subsection{Studies that are mostly normal}
+Propositions~\ref{prop:exact} and~\ref{prop:edit} treat all states alike, and clinical work does not. Many studies are normal or nearly so, and a catalog can concentrate on them. Let $X$ be the random state of a study, and let a catalog of $M$ finished reports match a study when $X$ is one of its entries.
+
+\begin{proposition}[Best-case coverage]
+\label{prop:cov}
+No catalog of $M$ finished reports matches a larger share of studies than $S_M$, the sum of the $M$ largest state probabilities. Suppose that $k$ slots are independent, that each is abnormal with probability $a$, and that the $v-1$ abnormal values of a slot are equally likely, with $a/(v-1)<1-a$. Then $S_M$ is obtained by filling the classes of states with $t=0,1,2,\dots$ abnormal slots, in that order. Class $t$ has $\binom kt(v-1)^t$ states, each with probability \[(1-a)^{k-t}\Bigl(\frac{a}{v-1}\Bigr)^t.\] Any other distribution over the abnormal values, with the same $a$ and still independent across slots, gives an $S_M$ at least as large.
+\end{proposition}
+\begin{proof}
+The first statement is immediate. In the second, the probability of a state depends only on $t$ and decreases with $t$ when $a/(v-1)<1-a$, which gives the order of filling. For the last statement, the vector of probabilities of one slot with equally likely abnormal values is majorized by the vector with any other split of the same mass $a$. Majorization is preserved by products of independent slots, and the sum of the $M$ largest entries is monotone under majorization.
+\end{proof}
+The last statement matters for reading the results: the curves below are the least favorable case for the catalog at a given abnormality rate, under independence. Skewed findings would raise them.
+
+\subsection{Cost of composition}
+A compositional system stores the values of each variable, the constraints and the rendering rules. Its size is
 \begin{equation}
-    \mathrm{RRVI}(p;B_p) = \log_{10} \mathrm{RSLB}(p;B_p).
+\sum_{j=1}^{k}v_j+|\mathcal C_p|+|\mathcal G_p|,
 \end{equation}
-An RRVI of 6 means at least $10^6$ clinically distinct report states under the selected conservative variable subset.
+where $\mathcal C_p$ is the set of constraints and $\mathcal G_p$ the rendering grammar. Adding a value to variable $j$ adds one fragment here. In an exact catalog it adds $\prod_{i\ne j}v_i$ entries.
 
-For a finding slot $f$ with abnormal attributes $Q_f = \{q_1,\ldots,q_m\}$, a conservative state domain can be represented as
-\begin{equation}
-    V_f = \{\mathrm{normal/absent}\} \cup \left(\prod_{r=1}^{m} Q_{f,r}\right),
-\end{equation}
-where $Q_{f,r}$ is the value set for attribute $r$. This definition counts one normal or absent state plus abnormal combinations. If this overstates dependencies among attributes, a smaller subset of valid abnormal states can be selected. Because RSLB is a lower bound, the construction should favor conservative, mutually compatible domains.
+Composition does not remove the work of describing the patient. In any method the radiologist, or a system under the radiologist's review, has to supply the state, which for a uniform choice among $N$ states takes $\log_2N$ bits \cite{Cover2001}. What changes is what has to be written and maintained in advance.
 
-\subsection{Scaling proposition}
-\textbf{Proposition.} If a procedure $p$ contains $k$ mutually compatible report-relevant variables with cardinalities $|V_1|,\ldots,|V_k|$, any static template catalog that stores one complete output for each clinically distinct state requires $\Omega(\prod_{j=1}^k |V_j|)$ stored outputs. A compositional representation that stores the variable domains, rendering components, and constraints requires $O(\sum_{j=1}^k |V_j| + |\mathcal{C}_p| + |\mathcal{G}_p|)$ representational units, where $\mathcal{C}_p$ is the constraint set and $\mathcal{G}_p$ is the rendering grammar or generation logic.
+\section{Results}
+\subsection{Generic procedures}
+Table~\ref{tab:generic} applies the definitions to three abstract procedures with deliberately small domains. They omit measurements, recommendations, uncertainty and interactions between findings.
 
-\textit{Proof sketch.} By definition, the chosen variables are mutually compatible and clinically distinct. Therefore the Cartesian product contains $\prod_j |V_j|$ distinct report states. A catalog that stores a complete output for each state must contain at least one output per state, producing the product lower bound. A compositional system stores values and rules separately and combines them at render time. Its storage grows with the number of components, constraints, and grammar rules rather than with the number of complete combinations. This does not eliminate validation complexity, but it changes the unit of scale from complete reports to reusable semantic components. \hfill $\square$
+\begin{table}[h]\centering\small
+\caption{RSLB and RRVI for three generic procedures. The slot states include normal.}\label{tab:generic}
+\begin{tabular}{@{}lcccccrr@{}}\toprule
+&Indi-&Tech-&Com-&Finding&States&&\\
+Procedure&cations&niques&parisons&slots&per slot&RSLB&RRVI\\\midrule
+Single-region ultrasound&4&2&3&8&5&9,375,000&6.97\\
+Routine CT&5&4&4&12&6&174,142,586,880&11.24\\
+Routine MRI&6&4&4&10&7&27,117,623,904&10.43\\\bottomrule
+\end{tabular}\end{table}
 
-\section{Illustrative Lower-Bound Calculations}
+\subsection{Procedures with published domains}
+The abstractions above invite the objection that the domains were chosen by the authors. Table~\ref{tab:lex} therefore takes the finding domains from published lexicons and ignores indication and technique. Interval change in the chest schema is the only domain we added.
 
-Table \ref{tab:rslb} gives illustrative conservative calculations. These are not estimates of the true number of possible reports. They intentionally use small domains to show that the lower bound becomes large even before adding many real-world factors such as institution-specific phrasing, recommendations, uncertainty, multi-finding interactions, structured measurements, or guideline-specific management logic.
+\begin{table}[h]\centering\small
+\caption{RSLB and RRVI with domains taken from published lexicons.}\label{tab:lex}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.35cm}>{\raggedright\arraybackslash}X>{\raggedleft\arraybackslash}p{1.2cm}>{\raggedleft\arraybackslash}p{2.6cm}r@{}}\toprule
+Procedure&Slots and values&States per slot&RSLB&RRVI\\\midrule
+Lumbar spine MRI&Five levels. Normal contour, or bulge, protrusion or extrusion \cite{Fardon2014} with central canal grade 0 to 3 \cite{Lee2011} and right and left foraminal grade 0 to 3 \cite{Lee2010}&193&267,785,184,193&11.43\\\addlinespace
+Thyroid ultrasound&Right lobe, left lobe, isthmus. No nodule, or one nodule with composition (2), echogenicity (3), shape (2), margin (3) and echogenic foci (4) \cite{Tessler2017}&145&3,048,625&6.48\\\addlinespace
+Follow-up chest CT&Five lobes. No nodule, or one dominant nodule: solid (3 size classes), ground-glass (2) or part-solid (2) \cite{MacMahon2017}, stable or increased&15&759,375&5.88\\\bottomrule
+\end{tabularx}\end{table}
 
-\begin{table}[ht]
-\centering
-\caption{Illustrative conservative RSLB calculations.}
-\label{tab:rslb}
-\begin{tabular}{p{0.24\linewidth}p{0.42\linewidth}rr}
-\toprule
-Procedure abstraction & Conservative assumptions & RSLB & RRVI \\
-\midrule
-Single-region ultrasound & 4 indications, 2 technique variants, 3 comparison states, 8 independent finding slots, 5 states per slot & 9,375,000 & 6.97 \\
-Routine CT protocol & 5 indications, 4 technique variants, 4 comparison states, 12 independent finding slots, 6 states per slot & 174,142,586,880 & 11.24 \\
-Routine MRI protocol & 6 indications, 4 technique variants, 4 comparison states, 10 independent finding slots, 7 states per slot & 27,117,623,904 & 10.43 \\
-\bottomrule
-\end{tabular}
-\end{table}
+The states per slot are $1+3\cdot4^3=193$ for a lumbar level, $1+2\cdot3\cdot2\cdot3\cdot4=145$ for a thyroid region and $1+7\cdot2=15$ for a lobe. Each modeling choice lowers the count. In the lumbar schema a level with normal contour is assumed to have no stenosis, although facet and ligament disease can cause it, and migration, zone, nerve root contact, endplate change and alignment are left out. In the thyroid schema only solid and mixed nodules are counted, values to which TI-RADS assigns the same points are merged, and size is ignored. In the chest schema each lobe has at most one nodule. Even so, the lumbar schema alone exceeds $10^{11}$ states.
 
-The first row exceeds nine million distinct states using only eight finding slots and five states per slot. The CT and MRI abstractions exceed $10^{10}$ states. These numbers do not imply that a radiologist writes billions of unique prose reports. They imply that a reporting system must be able to represent many clinically distinct states without pre-authoring one static template per state.
+\subsection{Effect of editing}
+Table~\ref{tab:edit} gives the minimum catalog size when the radiologist may change $r$ slots. In the lumbar schema one change means rewriting a whole level. With two levels rewritten in every report, at least 724,526 templates are still required. With a library of 1,000 templates, some lumbar studies need at least four of the five levels rewritten, and some routine CT studies need at least 7 of 15 variables changed.
 
-\section{Why Static Template Libraries Do Not Scale}
+\begin{table}[h]\centering\small
+\caption{Minimum number of templates when up to $r$ variables may be edited (Proposition~\ref{prop:edit}), and edits forced in the worst case by a library of 1,000 templates.}\label{tab:edit}
+\begin{tabular}{@{}lrrrrrc@{}}\toprule
+&&\multicolumn{4}{c}{Minimum templates}&Forced edits\\\cmidrule(lr){3-6}
+Procedure&$k$&$r=0$&$r=1$&$r=2$&$r=3$&$M=1{,}000$\\\midrule
+Single-region ultrasound&11&9,375,000&240,385&13,587&1,281&4 of 11\\
+Routine CT&15&174,142,586,880&2,452,712,492&73,977,310&3,600,219&7 of 15\\
+Routine MRI&13&27,117,623,904&376,633,666&11,341,541&558,942&6 of 13\\
+Lumbar spine MRI&5&267,785,184,193&278,652,638&724,526&3,764&4 of 5\\
+Thyroid ultrasound&3&3,048,625&7,041&49&1&2 of 3\\
+Follow-up chest CT&5&759,375&10,696&374&26&2 of 5\\\bottomrule
+\end{tabular}\end{table}
 
-A static template library stores report outputs or report skeletons. The primary maintenance problem is coverage: as protocols, findings, measurements, comparison states, and recommendations expand, the library must either add more templates or embed increasingly complex branching logic inside templates. Both strategies shift complexity into manual authoring and maintenance.
+The thyroid and chest rows show the other side. When a procedure has few slots and the radiologist rewrites two of them, a few dozen to a few hundred templates could in principle be enough.
 
-A compositional engine stores semantic components. The core objects are findings, attributes, constraints, impression rules, and rendering rules. Templates may still exist, but only as final presentation surfaces. The computational core is not the template; it is the validated clinical state.
+\subsection{When a catalog is enough}
+Figure~\ref{fig:cov} and Table~\ref{tab:cov} apply Proposition~\ref{prop:cov} to the 12 finding slots of the routine CT abstraction. With 0.6 abnormal slots per study, a single all-normal template matches 54\% of studies and 1,000 templates match 94\%. With 3.6 abnormal slots, 1,000 templates match 18\%.
 
-The distinction is shown in Table \ref{tab:paradigms}.
+\begin{figure}[h]\centering\includegraphics[width=.93\textwidth]{coverage.pdf}
+\caption{Share of studies matched exactly by the best possible catalog, for 12 independent slots with six states each. Each curve is a different mean number of abnormal slots per study.}\label{fig:cov}\end{figure}
 
-\begin{table}[ht]
-\centering
-\caption{Template enumeration versus compositional reporting.}
-\label{tab:paradigms}
-\begin{tabular}{p{0.28\linewidth}p{0.32\linewidth}p{0.32\linewidth}}
-\toprule
-Dimension & Static template catalog & Compositional report engine \\
-\midrule
-Primary stored unit & Complete or partially complete report text & Semantic component, attribute, constraint, renderer \\
-Scaling behavior & Product of clinically distinct combinations & Sum of reusable components plus constraints \\
-Failure mode & Template proliferation, omissions, stale variants & Constraint gaps, renderer bugs, validation gaps \\
-Update pattern & Add or edit templates for each use case & Add component once, reuse across protocols \\
-Validation target & Textual completeness and formatting & State validity, semantic consistency, rendered output \\
-Role of templates & Core representation & Presentation layer \\
-\bottomrule
-\end{tabular}
-\end{table}
+\begin{table}[h]\centering\small
+\caption{Best-case exact coverage and catalog size needed, for 12 slots with six states.}\label{tab:cov}
+\begin{tabular}{@{}ccccrrr@{}}\toprule
+Abnormal slots&\multicolumn{3}{c}{Studies matched (\%) with}&\multicolumn{2}{c}{Templates needed for}&Studies with $\ge3$\\\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+per study (mean)&1&100&1,000&90\% match&99\% match&abnormal slots (\%)\\\midrule
+0.6&54.0&88.4&93.8&368&16,893&2.0\\
+1.2&28.2&66.4&79.0&5,219&256,254&11.1\\
+2.4&6.9&28.2&43.6&274,687&11,572,935&44.2\\
+3.6&1.4&8.9&18.1&6,065,296&78,040,770&74.7\\\bottomrule
+\end{tabular}\end{table}
 
-This does not make templates obsolete. It reframes them. A template is useful for layout, sectioning, and local style. It is not the right primitive for representing the combinatorial report state space.
+The 1,000-template catalog has a simple structure. It contains the normal report, all 60 reports with one abnormal slot and 939 of the 1,650 reports with two. It contains no report with three or more, at any abnormality rate covered by the proposition. The studies it misses are the complex ones.
 
-\section{Compositional Report-Engine Architecture}
+\subsection{A renderer for the lumbar space}
+To check the cost side, we wrote a renderer and its inverse for the lumbar schema. It uses 19 text fragments: five level names, three disc contours, four canal phrases, four foraminal grades, one normal phrase and two sentence frames, 270 characters in all. A constraint rejects any level that combines normal contour with stenosis.
 
-A compositional report engine can be organized into seven layers:
-\begin{enumerate}[leftmargin=*]
-    \item \textbf{Protocol ontology.} Represents modality, procedure, acquisition variants, contrast phases, clinical indications, and protocol-specific constraints.
-    \item \textbf{Anatomy graph.} Represents organs, subregions, laterality, adjacency, containment, and procedure-specific anatomic coverage.
-    \item \textbf{Finding library.} Stores finding slots, normal states, abnormal states, synonyms, structured descriptors, and links to terminologies such as RadLex or common data elements.
-    \item \textbf{Attribute schema.} Defines value domains for size, number, location, laterality, severity, morphology, signal, density, enhancement, certainty, and temporal change.
-    \item \textbf{Constraint engine.} Rejects impossible, contradictory, unsupported, or underspecified states before rendering.
-    \item \textbf{Impression generator.} Maps findings and temporal states into clinically coherent impressions and recommendations under explicit rules.
-    \item \textbf{Consistency validator and renderer.} Produces the final report and verifies agreement between state, findings, impression, and output text.
+All 193 level states rendered and parsed back to themselves. We then drew one million random five-level states, and all of them survived the round trip. In 100,000 further reports we changed one level of the text, and comparison with the source state flagged every one. In 100,000 attempts to render a state that violated the constraint, every one was refused. These rates follow from the design, since each level sentence can be decoded in only one way. They show that 19 maintained fragments are enough to cover $2.7\times10^{11}$ distinct reports. Writing them all out would take about 132 terabytes at the observed mean of 492 characters per report.
+
+\section{Architecture of a compositional report engine}
+\label{sec:arch}
+The model suggests seven components.
+\begin{enumerate}
+\item \textbf{Protocol ontology:} modality, procedure, acquisition variants, contrast phases, indications and protocol constraints.
+\item \textbf{Anatomy graph:} organs, subregions, side, adjacency, containment and expected coverage per procedure.
+\item \textbf{Finding library:} slots, normal and abnormal states, synonyms, and links to RadLex or common data elements.
+\item \textbf{Attribute schema:} value domains for size, number, location, side, severity, morphology, signal, density, enhancement, certainty and interval change.
+\item \textbf{Constraint engine:} rejection of impossible, contradictory or underspecified states before any text is produced.
+\item \textbf{Impression logic:} rules that map findings and their evolution to impression and recommendations.
+\item \textbf{Renderer and validator:} production of the text and verification that findings, impression and source state agree.
 \end{enumerate}
+Each component can be rule-based, statistical, a language model or a mixture. The requirement is that an explicit, auditable state exists between input and text. A language model that writes the report directly can produce fluent prose with no record of which state it meant, and then there is nothing to validate against. Table~\ref{tab:cmp} compares the two designs. Templates keep a role as the layout and the local style of the final document.
 
-This architecture can be implemented with deterministic rules, probabilistic models, large language models, or hybrid systems. The key requirement is not the use of a particular model class. It is the preservation of an auditable intermediate semantic state that can be constrained and validated.
+\begin{table}[h]\centering\small
+\caption{Template enumeration and compositional reporting.}\label{tab:cmp}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}\toprule
+&Template catalog&Compositional engine\\\midrule
+Stored unit&Full or partial report text&Semantic value, constraint, rendering rule\\
+Growth&Product of the domains, divided by the editing allowance&Sum of the domains plus rules\\
+Typical failure&Missing or outdated variant, text left over from the template&Missing constraint, rendering error, gap in validation\\
+Update&One edit per affected template&One edit, reused by every protocol\\
+What is checked&Completeness and format of the text&Validity of the state and agreement of the text with it\\
+Best suited to&Normal and near-normal studies, narrow protocols&Studies with several abnormal findings, many protocols\\\bottomrule
+\end{tabularx}\end{table}
 
-\section{Evaluation Protocol}\label{sec:eval}
-
-A compositional report engine should be evaluated against static templates and against unconstrained generation. The following protocol is designed to be feasible without private patient data.
-
-\subsection{Coverage and scalability}
-For each procedure, define a reference set of report-relevant variables and constraints. Measure:
-\begin{itemize}[leftmargin=*]
-    \item $\mathrm{RSLB}$ and $\mathrm{RRVI}$ under a declared conservative variable subset.
-    \item Component reuse ratio: fraction of components reused across protocols.
-    \item Time-to-add-protocol: expert time required to add a new protocol and pass validation tests.
-    \item Coverage delta: number of additional report states supported after adding a component.
+\section{Evaluation protocol}
+\label{sec:eval}
+A compositional engine should be compared with a static template library and with unconstrained text generation on the same states. None of the following needs patient data.
+\begin{itemize}
+\item \textbf{Scale.} RSLB and RRVI under a declared variable set, the editing allowance $r$, the share of components reused across protocols, and the expert time needed to add a protocol.
+\item \textbf{Validity.} Share of valid states rendered with all required content, share of invalid states refused, agreement between findings and impression, and equivalence of repeated renderings.
+\item \textbf{Clinical review.} Blinded radiologists score reports produced from the same state by each system for correctness, completeness, contradiction, usefulness of the impression and editing effort, with stylistic preference recorded separately.
+\item \textbf{Interoperability.} Share of findings, attributes and recommendations that map to RadLex, common data elements, the Playbook or FHIR.
 \end{itemize}
-
-\subsection{Validity and consistency}
-Generate synthetic clinical states from the validated state space and adversarial invalid states from constraint violations. Measure:
-\begin{itemize}[leftmargin=*]
-    \item Valid render rate: proportion of valid states that render without missing required content.
-    \item Contradiction rejection rate: proportion of invalid states rejected before rendering.
-    \item Semantic consistency: agreement between rendered findings and impression.
-    \item Determinism or bounded variability: whether equivalent states render equivalent clinical content.
-\end{itemize}
-
-\subsection{Clinical review}
-A blinded radiologist panel can score reports generated from the same state by a static-template baseline, a compositional engine, and an unconstrained text generator. Suggested dimensions are clinical correctness, completeness, clarity, absence of contradiction, actionability of impression, and perceived edit burden. The evaluation should separate stylistic preference from clinically meaningful state preservation.
-
-\subsection{Interoperability}
-For each generated report, measure mapping coverage to controlled terminologies and structured data standards: proportion of findings, attributes, and recommendations with a corresponding RadLex, CDE, LOINC/RSNA Playbook, or FHIR-compatible representation where applicable.
-
-\subsection{Reference implementation: LAIBench}
-The protocol above is implemented as an open evaluation harness, \emph{LAIBench} (\url{https://laibench.laudos.ai}). LAIBench operationalizes the compositional thesis by scoring finding-text-to-report generation on five weighted dimensions (critical-finding preservation, clinical quality, terminology, guideline coverage, evidence fidelity) under hard failure gates: a missed or fabricated critical finding caps the score and forces failure rather than being averaged away, and there is no prose or aesthetic axis. This makes LAIBench a concrete instrument for the validity-and-consistency tests of Section~\ref{sec:eval}: synthetic valid/invalid report states (derivable without private patient data) become positive and adversarial cases, and the critical-finding gate measures exactly the preservation property a compositional engine must guarantee. We distinguish three evaluation tiers to keep claims honest: a public synthetic smoke set (contaminable; for harness inspection only), a gated controlled set scored aggregate-only as a first-party result, and a hidden holdout reserved for externally adjudicated claims. The results reported by the harness are first-party and aggregate; external inter-rater adjudication and a hidden-holdout split are required before any clinical-validation claim, and are explicitly out of scope here.
+Part of this protocol already has an open implementation. LAIBench (\url{https://laibench.laudos.ai}) scores text-to-report generation on critical findings, clinical quality, terminology, guideline coverage and fidelity to the evidence, and a missed or invented critical finding forces a failing verdict regardless of the rest. A companion paper measures how its score responds when one known error is added to a report \cite{Ladder2027}. Agreement with radiologists and performance on unseen sites are the subject of two protocols deposited alongside this paper, which have no results yet \cite{Adjud2027,Holdout2027}.
 
 \section{Discussion}
+The bounds support a narrower conclusion than ``templates do not scale''. A catalog is efficient for the normal study and for the study with one abnormal finding. It degrades quickly from the third abnormal slot on, and editing only partly compensates: for a fixed editing allowance $r$, the reach of a template grows polynomially with the number of slots, while the space grows exponentially. The practical design that follows is mixed: templates for layout and for normal content, components for the findings.
 
-The main risk in this framing is overstatement. Static templates are useful and can be highly effective in narrow domains. The claim is narrower: static template libraries are not a scalable computational core for broad radiology reporting when clinically distinct states grow as products of findings, attributes, comparisons, and impressions. The scalable unit is the clinically constrained semantic component.
-
-Another limitation is independence. Real clinical variables are not fully independent. Some findings are mutually exclusive; some attributes are conditionally required; some combinations are anatomically impossible. The RSLB construction addresses this by using only mutually compatible subsets. Stronger empirical versions of the model should estimate constraints from expert-authored schemas or structured reporting corpora.
-
-The proposed architecture also introduces new risks. Constraint engines can omit important rules. Renderers can produce grammatical but clinically misleading text. Impression logic can over-prioritize or under-prioritize findings. Therefore, the system must preserve auditability, versioned components, clinical validation tests, and physician oversight.
-
-Finally, large language models can be useful inside the architecture, but they should not replace the semantic state. An unconstrained language model may generate plausible text without preserving the full report state. A safer design constrains generation through explicit state, schemas, validation, and deterministic or bounded rendering logic.
+\paragraph{Limitations.}
+\begin{itemize}
+\item The RSLB counts possible states. It says nothing about how often each one occurs, which is why Proposition~\ref{prop:cov} should be read with it.
+\item Proposition~\ref{prop:cov} assumes independent slots with equal abnormality rates. Findings cluster in real patients, which tends to concentrate probability and help the catalog. Estimating the actual distribution requires coded reports from clinical practice.
+\item The abnormality rates in Table~\ref{tab:cov} are scenarios, and we did not estimate them from data.
+\item Editing distance counts variables changed, which is only a proxy for time. Changing one severity word and rewriting a disc level both count as one.
+\item A macro or a pick list inside a template is already a small compositional system. Libraries that use them heavily sit between the two designs compared here.
+\item The lumbar renderer shows that the representation is sufficient and cheap to store. Its prose was not assessed by radiologists.
+\item Compositional systems add risks of their own. A missing constraint lets an impossible state through, and a wrong impression rule is repeated in every report that uses it. Versioned components, tests and physician review remain necessary.
+\end{itemize}
 
 \section{Conclusion}
+A finished-report catalog has to grow with the product of its domains. Editing divides that product by the size of a Hamming ball, and a high rate of normal findings lets a small catalog match most simple studies. For lumbar MRI described with published grading systems, neither effect brings a catalog within reach of the space, while 19 text fragments and one constraint cover it completely. Systems meant to report complex studies should store semantic components and validate the clinical state before they render it.
 
-Radiology reporting should be modeled as constrained combinatorial generation. Static templates remain useful for layout and presentation, but broad clinical coverage requires a compositional representation of protocol, anatomy, findings, attributes, temporal comparison, impression logic, and constraints. The Report Space Lower Bound and RRVI provide a simple way to quantify why manual template enumeration does not scale. The practical implication is direct: scalable radiology reporting systems should store semantic components and render validated clinical states, rather than attempting to pre-author the report space.
+\section*{Declarations}
+\paragraph{Data and code.} The script \texttt{rslb.py}, deposited with this paper, reproduces every number in the tables and the renderer tests using only the Python standard library; \texttt{fig.py} draws Figure~\ref{fig:cov}. No patient data were used.
+\paragraph{Version history.} Version 2.0 replaces the draft of May 2026. It adds Propositions~\ref{prop:edit} and~\ref{prop:cov}, the procedures with published domains, the editing and coverage results and the renderer. It narrows the main claim accordingly. The values in Table~\ref{tab:generic} are unchanged.
+\paragraph{Ethics and safety.} This is a formal study. Clinical use of any implementation would require prospective validation, local governance, privacy review and regulatory assessment.
+\paragraph{Competing interests.} The authors are affiliated with Laudos.AI, which develops radiology reporting software and maintains LAIBench.
+\paragraph{Use of AI.} Natan Paraiso Ribeiro directed the preparation of this version with the assistance of an AI model, Claude Opus 5.6 (Anthropic), in drafting, analysis code and reference checking.
 
-\section*{Ethics and clinical safety}
-This paper presents a formal and architectural model. It does not evaluate patient outcomes, does not claim autonomous diagnosis, and does not recommend removing radiologist oversight. Any implementation intended for clinical use would require prospective validation, local governance, privacy review, regulatory assessment, and continuous quality monitoring.
-
-
-\begin{thebibliography}{99}
-
-\bibitem{RSNARadReport}
-Radiological Society of North America. \emph{RadReport reporting templates}. Accessed May 11, 2026. \url{https://www.rsna.org/practice-tools/data-tools-and-standards/radreport-reporting-templates}.
-
-\bibitem{RSNARadLex}
-Radiological Society of North America. \emph{RadLex radiology lexicon}. Accessed May 11, 2026. \url{https://www.rsna.org/practice-tools/data-tools-and-standards/radlex-radiology-lexicon}.
-
-\bibitem{RSNARadElement}
-Radiological Society of North America. \emph{RadElement common data elements}. Accessed May 11, 2026. \url{https://www.rsna.org/practice-tools/data-tools-and-standards/radelement-common-data-elements}.
-
-\bibitem{LOINCRSNAPlaybook}
-Regenstrief Institute and Radiological Society of North America. \emph{LOINC/RSNA Radiology Playbook User Guide}. 2025. Accessed May 11, 2026. \url{https://loinc.org/kb/users-guide/loinc-rsna-radiology-playbook-user-guide/}.
-
-\bibitem{ESR2023}
-European Society of Radiology. ESR paper on structured reporting in radiology - update 2023. \emph{Insights into Imaging}, 14, 2023. \url{https://doi.org/10.1186/s13244-023-01560-0}.
-
-\bibitem{Sloan2024ARRG}
-Phillip Sloan, Philip Clatworthy, Edwin Simpson, and Majid Mirmehdi. Automated Radiology Report Generation: A Review of Recent Advances. \emph{IEEE Reviews in Biomedical Engineering}, 2024. arXiv:2405.10842. \url{https://arxiv.org/abs/2405.10842}.
-
-\bibitem{Niu2024DynamicTemplate}
-Chuang Niu, Md Sayed Tanveer, Md Zabirul Islam, Parisa Kaviani, Qing Lyu, Mannudeep K. Kalra, Christopher T. Whitlow, and Ge Wang. Development and Validation of a Large Language Model for Generating Fully-Structured Radiology Reports. 2024. arXiv:2409.18319. \url{https://arxiv.org/abs/2409.18319}.
-
-\bibitem{Delbrouck2025SRRG}
-Jean-Benoit Delbrouck et al. Automated Structured Radiology Report Generation. In \emph{Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics}, pages 26813--26829, 2025. \url{https://aclanthology.org/2025.acl-long.1301/}.
-
-\bibitem{Kang2025Context}
-Seongjae Kang, Dong Bok Lee, Juho Jung, Dongseop Kim, Won Hwa Kim, and Sunghoon Joo. Automated Structured Radiology Report Generation with Rich Clinical Context. 2025. arXiv:2510.00428. \url{https://arxiv.org/abs/2510.00428}.
-
-\bibitem{Li2025SRRGBench}
-Yingshu Li, Yunyi Liu, Zhanyu Wang, Xinyu Liang, Lingqiao Liu, Lei Wang, and Luping Zhou. S-RRG-Bench: Structured Radiology Report Generation with Fine-Grained Evaluation Framework. 2025. arXiv:2508.02082. \url{https://arxiv.org/abs/2508.02082}.
-
-\bibitem{Srivastava2026CWCD}
-Shantam Srivastava, Mahesh Bhosale, David Doermann, and Mingchen Gao. CWCD: Category-Wise Contrastive Decoding for Structured Medical Report Generation. 2026. arXiv:2604.10410. \url{https://arxiv.org/abs/2604.10410}.
-
-\bibitem{Delbrouck2024RadGraphXL}
-Jean-Benoit Delbrouck et al. RadGraph-XL: A Large-Scale Expert-Annotated Dataset for Entity and Relation Extraction from Radiology Reports. In \emph{Findings of the Association for Computational Linguistics: ACL 2024}, pages 12902--12915, 2024. \url{https://aclanthology.org/2024.findings-acl.765/}.
-
-\end{thebibliography}
-
-
+{\small\bibliographystyle{unsrtnat}\bibliography{references}}
 \end{document}

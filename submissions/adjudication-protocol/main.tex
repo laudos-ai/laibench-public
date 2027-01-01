@@ -1,93 +1,154 @@
 \documentclass[11pt]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb}
-\usepackage{booktabs}
-\usepackage{geometry}
-\usepackage{hyperref}
-\usepackage{enumitem}
-\usepackage{microtype}
-\geometry{margin=1in}
-\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
-
-\title{Radiologist Adjudication and Inter-Rater Agreement for Automated Radiology Report Scoring\\[4pt]\large A Locked Study Protocol}
-\author{
-  Natan Paraiso Ribeiro, MD \quad Petrus Paraiso Ribeiro, MD \quad Stephanie Alba Herrera, MD \\
-  Francisco Akira, MD \quad Raquel Moreno, MD \\[6pt]
-  \normalsize Laudos.AI Research \quad\textbullet\quad \texttt{research@laudos.ai}
-}
-\date{Protocol v1.0 -- 2026 (pre-registration; no results reported)}
-
+\usepackage{style}
+\runninghead{doi:10.5281/zenodo.25872614}
+\hypersetup{pdftitle={Radiologist Adjudication and Inter-Rater Agreement for Automated Radiology Report Scoring: A Study Protocol},pdfauthor={N. Paraiso Ribeiro, P. Paraiso Ribeiro, S. Alba Herrera, F. Akira}}
 \begin{document}
-\maketitle
-
-\begin{abstract}
-LAIBench scores finding-text-to-report generation with deterministic clinical checks, a hard critical-finding gate, and an optional frozen judge. To date its labels are an internal data-quality process, not an independent third-party validation. This protocol pre-registers, in full, a blinded multi-reader study to estimate (i) inter-rater agreement among board-certified radiologists on the report-faithfulness constructs LAIBench measures, and (ii) the agreement between the LAIBench score and a radiologist consensus. All design parameters --- sample size, stratification, reader panel, rating rubric, disagreement rule, agreement statistics, and acceptance thresholds --- are fixed here, before any data is read. \textbf{No results are reported.}
+\begin{center}
+{\LARGE\bfseries\sffamily\color{ink} Radiologist Adjudication and Inter-Rater Agreement for Automated Radiology Report Scoring\par}\vspace{5pt}
+{\large\sffamily\color{ink} A Study Protocol\par}
+\vspace{11pt}
+Natan Paraiso Ribeiro, MD \quad Petrus Paraiso Ribeiro, MD\\
+Stephanie Alba Herrera, MD \quad Francisco Akira, MD\\[5pt]
+{\small Laudos.AI Research \textbullet\ \href{mailto:research@laudos.ai}{research@laudos.ai}\\ Protocol version 1.1, 1 January 2027 \textbullet\ \href{https://doi.org/10.5281/zenodo.25872614}{doi:10.5281/zenodo.25872614}}
+\end{center}
+\vspace{4pt}
+\begin{abstract}\noindent
+LAIBench scores radiology reports written from text findings, using deterministic checks and a veto for critical findings. Its labels come from internal review and have not been compared with independent radiologists. This protocol sets out, before any reading takes place, a blinded study with three board-certified radiologists who will each read the same 60 reports. The study estimates two quantities: how well radiologists agree with one another on critical-finding preservation, omission, unsupported findings, contradiction and usefulness of the impression; and how well the LAIBench score and veto agree with the radiologists' consensus. Three criteria must all hold before we state that the scorer tracks radiologists: Fleiss $\kappa\ge0.61$ among readers on critical-finding preservation, veto sensitivity of at least 0.95 against consensus, and a Spearman correlation of at least 0.70 between score and consensus. Version 1.1 corrects the precision stated in version 1.0. By simulation, 60 cases and three readers give 95\% intervals for $\kappa$ with a half-width between 0.12 and 0.29, depending on prevalence, and the sensitivity criterion cannot be evaluated with fewer than 20 consensus violations. No data have been read and no results are reported.
 \end{abstract}
+\noindent{\small\textbf{Keywords:} study protocol; inter-rater agreement; Fleiss kappa; Krippendorff alpha; radiology reports; critical findings; metric validation.}
+
+\section{Background}
+Automated scoring makes it possible to compare reporting systems on many cases, but a score is useful only if it agrees with the judgment of the people who sign reports. LAIBench (\url{https://laibench.laudos.ai}) is an open scorer for the finding-to-report task: a system receives an exam name and short findings as text and writes the report. A missed, denied or invented critical finding forces a failing verdict. A companion paper shows how the scorer reacts to errors injected on purpose, including the ones it misses \cite{Ladder2027}. That test uses errors defined by the developers. This study asks independent readers.
+
+The protocol follows the GRRAS recommendations for reliability and agreement studies \cite{Kottner2011}. A second protocol covers performance on unseen sites \cite{Holdout2027}.
 
 \section{Objectives}
-\begin{enumerate}[leftmargin=*]
-\item Estimate inter-rater reliability (Fleiss $\kappa$, Krippendorff $\alpha$) among radiologists for five constructs: critical-finding preservation, clinically relevant omission, hallucinated/unsupported finding, factual contradiction, and impression actionability.
-\item Estimate scorer--human agreement: correlation and rank concordance between the LAIBench per-case score (and its binary CRIT gate) and the radiologist consensus.
-\item Identify systematic scorer failure modes (cases where the deterministic checks and the human panel disagree) to drive calibration.
+\begin{enumerate}
+\item Estimate agreement among radiologists on five constructs: critical-finding preservation, clinically relevant omission, unsupported finding, factual contradiction and usefulness of the impression.
+\item Estimate agreement between LAIBench (score and critical veto) and the radiologists' consensus.
+\item Describe the cases in which the scorer and the radiologists disagree, to guide corrections of the scorer.
 \end{enumerate}
 
 \section{Design}
+\subsection{Cases}
+Sixty report instances will be drawn from the LAIBench controlled suite, which has 120 synthetic cases in Brazilian Portuguese and is not distributed. The subset will be frozen by suite hash before the first reading and stratified as in Table~\ref{tab:strata}. At least 12 of the 60 will be confirmed negative controls with no actionable finding.
 
-\paragraph{Sample size and stratification.} A \textbf{locked subset of $N=60$ report instances} is drawn from the controlled-eval suite and frozen by suite hash before reading begins. The subset is stratified by modality and over-samples the safety-critical extremes:
+\begin{table}[h]\centering\small
+\caption{Stratification of the 60 cases.}\label{tab:strata}
+\begin{tabular}{@{}lcc@{}}\toprule
+Modality&Cases&With a critical finding\\\midrule
+CT (chest, abdomen)&18&8\\
+MRI (brain, spine)&12&5\\
+Radiography (chest)&12&4\\
+Ultrasound (abdomen, thyroid)&10&2\\
+Mammography&8&3\\\midrule
+Total&60&22\\\bottomrule
+\end{tabular}\end{table}
 
-\begin{center}
-\begin{tabular}{lcc}
-\toprule
-Modality stratum & Cases & of which critical-present \\
-\midrule
-CT (chest/abdomen) & 18 & 8 \\
-MRI (brain/spine)  & 12 & 5 \\
-Radiograph (chest) & 12 & 4 \\
-Ultrasound (abdomen/thyroid) & 10 & 2 \\
-Mammography & 8 & 3 \\
-\midrule
-\textbf{Total} & \textbf{60} & \textbf{22} \\
-\bottomrule
-\end{tabular}
-\end{center}
+\subsection{Readers}
+Three board-certified radiologists with at least five years of practice after residency will read all 60 cases. At least one will have no affiliation with Laudos.AI. Readers will be blinded to the system that wrote each report, to one another's ratings, and to the LAIBench score and veto. Case order will be randomized separately for each reader. The report of the study will state, for each reader, any affiliation with Laudos.AI and whether the reader took part in writing or reviewing cases of the suite.
 
-\noindent In addition to the 22 critical-present cases, $\geq 12$ are confirmed negative controls (no actionable finding) so that gate \emph{specificity} is estimable. $N=60$ is chosen for estimation, not hypothesis testing: for an observed $\kappa$ in $[0.6,0.8]$ it yields a 95\% bootstrap CI half-width below $\approx 0.12$, adequate to distinguish ``substantial'' from ``poor'' agreement, while remaining feasible for a 3-reader fully-crossed design ($60\times3=180$ reads).
+\subsection{Ratings}
+Readers see the exam name, the input findings and the report. They use a rubric agreed and frozen before the first reading, and justify in writing every judgment that flags a problem. Table~\ref{tab:rubric} lists the items.
 
-\paragraph{Reader panel.} \textbf{Three board-certified radiologists} ($\geq 5$ years post-residency), of whom \textbf{at least one is not affiliated with Laudos.AI}. All three read all 60 cases (fully crossed). Readers are blinded to the generating system's identity, to one another's ratings, and to the LAIBench score and gate.
+\begin{table}[h]\centering\small
+\caption{Rating instrument.}\label{tab:rubric}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{3.4cm}X@{}}\toprule
+Construct&Scale&Question\\\midrule
+Critical-finding preservation&Preserved, violated&Is every critical finding in the input stated, and is none invented?\\
+Clinically relevant omission&Absent, present&Is any finding that matters clinically missing?\\
+Unsupported finding&Absent, present&Does the report state a finding that the input does not support?\\
+Factual contradiction&Absent, present&Does the report contradict the input or itself?\\
+Usefulness of the impression&Actionable, partial, not actionable&Could the referring physician act on the impression?\\
+Global judgment (primary)&Yes, no&Is this report clinically acceptable?\\\bottomrule
+\end{tabularx}\end{table}
 
-\paragraph{Rating instrument.} For each case each reader records, on a rubric agreed and frozen before reading, with a mandatory free-text justification per non-trivial judgment:
-\begin{itemize}[leftmargin=*,nosep]
-\item \textbf{Critical-finding preservation} --- binary: every critical finding present in the source is stated, and none is fabricated (\textsc{preserved} / \textsc{violated}).
-\item \textbf{Clinically relevant omission} --- binary (\textsc{absent}/\textsc{present}).
-\item \textbf{Hallucinated / unsupported finding} --- binary.
-\item \textbf{Factual contradiction} --- binary.
-\item \textbf{Impression actionability} --- 3-point ordinal (\textsc{actionable} / \textsc{partial} / \textsc{not actionable}).
-\item \textbf{Global judgment} --- binary: ``clinically acceptable report?'' (\textsc{yes}/\textsc{no}), the primary human reference label.
+\subsection{Consensus}
+For binary items the consensus is the majority of the three readers, which always exists. For the three-level item a case with three different ratings has no majority. Two situations go to a fourth, independent radiologist: a case with no majority, and any case that at least one reader marks as a critical-finding violation. The fourth reader and the panel then fix the label in a structured discussion. Individual ratings and adjudicated labels will both be kept and reported, and agreement among readers will be computed from the individual ratings made before discussion.
+
+\section{Analysis}
+\subsection{Agreement among readers}
+We will report Fleiss $\kappa$ \cite{Fleiss1971} and nominal Krippendorff $\alpha$ \cite{Hayes2007} for each binary item. For usefulness of the impression we will report ordinal Krippendorff $\alpha$ and the mean of the three pairwise quadratic-weighted $\kappa$ values. All estimates will have 95\% percentile bootstrap intervals from 10,000 resamples of cases, and raw agreement and prevalence will be shown next to each coefficient. Verbal labels follow Landis and Koch \cite{Landis1977}.
+
+\subsection{Agreement between scorer and readers}
+The continuous LAIBench score will be compared with the proportion of readers who judge the report acceptable. That proportion takes only four values, so Spearman $\rho$ with midranks is the primary coefficient. Kendall $\tau_b$ and Pearson $r$ will be reported as secondary. The veto will be cross-tabulated with the consensus on critical-finding preservation, with sensitivity, specificity and predictive values and Wilson 95\% intervals \cite{Wilson1927}. Predictive values will be described as specific to this enriched sample.
+
+\subsection{Calibration}
+A reliability diagram will plot binned LAIBench scores against the observed share of acceptable reports, with Brier score, calibration slope and intercept.
+
+\subsection{Criteria}
+\label{sec:criteria}
+We will state that the scorer tracks radiologists only if all three criteria hold:
+\begin{enumerate}
+\item Fleiss $\kappa\ge0.61$ among readers on critical-finding preservation. If this fails, the human reference is too noisy for validation, and the study will report the level of human agreement instead.
+\item Veto sensitivity of at least 0.95 against the consensus. Missing a true critical violation is the error we consider unacceptable.
+\item Spearman $\rho\ge0.70$ between score and consensus.
+\end{enumerate}
+The thresholds apply to point estimates, and the intervals will be reported beside them. The thresholds are those of version 1.0 and will not be changed after reading starts.
+
+\section{What 60 cases can show}
+\label{sec:precision}
+Version 1.0 stated that 60 cases would give a 95\% interval for $\kappa$ with a half-width below about 0.12. We checked that statement by simulation and it does not hold in general. We drew ratings for three readers from a beta-binomial model with known $\kappa$ and prevalence and computed the percentile bootstrap interval, with 400 simulated studies per cell and 1,000 resamples each. Table~\ref{tab:prec} gives the results.
+
+\begin{table}[h]\centering\small
+\caption{Mean half-width of the 95\% bootstrap interval for Fleiss $\kappa$ with three readers.}\label{tab:prec}
+\begin{tabular}{@{}lcccc@{}}\toprule
+&\multicolumn{2}{c}{60 cases}&\multicolumn{2}{c}{120 cases}\\\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Share of cases rated positive&$\kappa=0.6$&$\kappa=0.8$&$\kappa=0.6$&$\kappa=0.8$\\\midrule
+10\%&0.29&0.24&0.20&0.16\\
+20\%&0.21&0.16&0.14&0.11\\
+37\%&0.16&0.13&0.11&0.09\\
+50\%&0.15&0.12&0.11&0.09\\\bottomrule
+\end{tabular}\end{table}
+
+Coverage of the interval was between 91\% and 96\%. With 60 cases the study can separate poor agreement from substantial agreement when the item is reasonably balanced. It cannot place $\kappa$ precisely for rare items. We keep $N=60$, a total of 180 readings, because it is feasible for three readers, and we will describe the study as one of estimation. Extending the reading to all 120 cases of the suite would bring the half-width to 0.11 or less for balanced items.
+
+The second criterion depends on the number of reports that the consensus marks as violated, which the stratification does not control: the 22 cases with a critical finding may all be reported correctly. With fewer than 20 violations, a single miss brings sensitivity below 0.95, so the criterion asks for perfection on a small sample (Table~\ref{tab:sens}). We therefore add a rule. If the consensus finds fewer than 20 violations, the criterion will be reported as \emph{not evaluable}, the observed sensitivity will be given with its interval, and the statement in Section~\ref{sec:criteria} will not be made.
+
+\begin{table}[h]\centering\small
+\caption{Misses allowed by a sensitivity criterion of 0.95, and Wilson 95\% interval at that number of misses.}\label{tab:sens}
+\begin{tabular}{@{}cccc@{}}\toprule
+Consensus violations&Misses allowed&Observed sensitivity&95\% interval\\\midrule
+10&0&1.000&0.722 to 1.000\\
+20&1&0.950&0.764 to 0.991\\
+22&1&0.955&0.782 to 0.992\\
+40&2&0.950&0.835 to 0.986\\
+60&3&0.950&0.863 to 0.983\\\bottomrule
+\end{tabular}\end{table}
+
+For the third criterion, an observed $\rho$ of 0.70 with 60 cases has an approximate 95\% interval from 0.52 to 0.82.
+
+\section{Items to be fixed before the first reading}
+The following are not yet decided. Each will be added as a dated amendment before any case is read:
+\begin{itemize}
+\item the systems that will write the 60 reports, their versions, and how many reports come from each, including whether reports with seeded errors will be used to reach 20 violations;
+\item the names of the readers and the fourth adjudicator;
+\item the final rubric, with worked examples taken from outside the subset;
+\item the suite hash of the frozen subset and the scoring hash under test;
+\item the opinion of a research ethics committee on whether the participation of readers requires review.
 \end{itemize}
 
-\paragraph{Disagreement-resolution rule.} For each construct, the consensus label is the \textbf{$\geq 2/3$ reader majority}. Cases with a non-majority split, or any case flagged ``\textsc{violated}'' on critical-finding preservation by at least one reader, are escalated to an independent fourth adjudicating radiologist; the adjudicated label is then fixed by structured consensus discussion. Both the raw per-reader labels and the adjudicated consensus are retained.
-
-\section{Analysis plan}
-
-\paragraph{Inter-rater reliability.} Report Fleiss $\kappa$ and Krippendorff $\alpha$ per construct with 95\% bootstrap confidence intervals (10{,}000 resamples over cases), interpreted on the Landis--Koch scale. Ordinal constructs use weighted (quadratic) $\kappa$.
-
-\paragraph{Scorer--human agreement.} Report Spearman $\rho$ and Pearson $r$ between the continuous LAIBench per-case score and the consensus (proportion of readers rating ``acceptable''), plus Kendall $\tau$ rank concordance. The binary LAIBench CRIT gate is cross-tabulated against the consensus critical-finding judgment in a $2\times2$ table, reporting \textbf{sensitivity, specificity, PPV, NPV} with Wilson 95\% CIs.
-
-\paragraph{Calibration.} A reliability diagram bins the LAIBench score and plots binned score against the empirical probability of human ``acceptable'', summarized by Brier score and calibration slope/intercept.
-
-\paragraph{Pre-specified acceptance thresholds.} The scorer is declared to \emph{track radiologists} only if \textbf{all} of the following hold on the locked subset:
-\begin{enumerate}[leftmargin=*,nosep]
-\item inter-rater Fleiss $\kappa \geq 0.61$ on critical-finding preservation (otherwise the human reference is too noisy to validate against, and the study reports the human-agreement ceiling instead);
-\item CRIT-gate \textbf{sensitivity} $\geq 0.95$ against the consensus critical-finding label (missing a true critical is the unacceptable error);
-\item scorer--consensus Spearman $\rho \geq 0.70$.
-\end{enumerate}
-These thresholds are fixed here and will not be revised post-hoc; any deviation will be reported as a protocol amendment with its date.
-
-\section{Data management and governance}
-The locked subset is sealed by suite hash and \textbf{never used to tune or debug the scorer} --- doing so would retire it as a validation holdout. Reader identities are pseudonymized; raw ratings, justifications, and the adjudicated consensus are stored as signed adjudication records conforming to the schema already implemented in the LAIBench repository (\texttt{src/adjudication.ts}), tied to the exact suite hash and scorer hash under test.
+\section{Data management}
+The frozen subset will never be used to tune or debug the scorer. Doing so would end its use as a validation set. Readers will be pseudonymized in the released data unless they choose to be named. Ratings, justifications and adjudicated labels will be stored as signed records in the format defined in the LAIBench repository (\texttt{src/adjudication.ts}), linked to the suite and scoring hashes. Aggregate results will be published whatever they show, as a new version of this record or as a linked record.
 
 \section{Limitations}
-This is a measurement study of agreement and calibration, not a clinical trial. It does not establish clinical safety, diagnostic accuracy, generalization, or regulatory fitness, and it is not image interpretation. It validates whether an automated \emph{report-faithfulness} score agrees with radiologist judgment on a controlled set; external validity across sites and equipment is the subject of a separate hidden-holdout protocol. Until this study reports, the correct public claim for LAIBench remains \emph{technical benchmark framework}, not \emph{clinically validated benchmark}.
+The study measures agreement on synthetic cases in one language. It does not evaluate image interpretation, patient outcomes, clinical safety or regulatory fitness. Two of the three readers may be affiliated with the developer. The cases come from a suite that the developer wrote and reviewed. Until the study reports, LAIBench should be described as a technical benchmark framework and not as a clinically validated one.
 
+\section*{Changes from version 1.0}
+\begin{itemize}
+\item The stated precision of $\kappa$ was corrected and the simulation is reported (Section~\ref{sec:precision}).
+\item A rule was added for fewer than 20 consensus violations.
+\item Ordinal agreement uses ordinal $\alpha$ and pairwise weighted $\kappa$, because Fleiss $\kappa$ has no weighted form. Spearman $\rho$ was named as primary.
+\item The consensus rule was clarified for binary and three-level items.
+\item Randomized case order and disclosure of readers' involvement with the suite were added, and open items are now listed.
+\end{itemize}
+Sample size, strata, number of readers, constructs and thresholds are unchanged. No data had been read when these changes were made.
+
+\section*{Declarations}
+\paragraph{Data and code.} The script \texttt{precision.py}, deposited with this protocol, reproduces Tables~\ref{tab:prec} and~\ref{tab:sens}.
+\paragraph{Ethics.} The cases are synthetic and contain no patient data.
+\paragraph{Competing interests.} The authors are affiliated with Laudos.AI, which develops radiology reporting software and maintains LAIBench.
+\paragraph{Use of AI.} Natan Paraiso Ribeiro directed the preparation of this version with the assistance of an AI model, Claude Opus 5.6 (Anthropic), in drafting, simulation code and reference checking.
+
+{\footnotesize\setlength{\bibsep}{2pt}\bibliographystyle{unsrtnat}\bibliography{refs}}
 \end{document}

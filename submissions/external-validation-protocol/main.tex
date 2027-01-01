@@ -1,69 +1,130 @@
 \documentclass[11pt]{article}
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{amsmath,amssymb}
-\usepackage{booktabs}
-\usepackage{geometry}
-\usepackage{hyperref}
-\usepackage{enumitem}
-\usepackage{microtype}
-\geometry{margin=1in}
-\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
-
-\title{External Validation of Finding-to-Report Faithfulness Scoring\\ Across Sites and Equipment\\[4pt]\large A Locked Hidden-Holdout Protocol}
-\author{
-  Natan Paraiso Ribeiro, MD \quad Petrus Paraiso Ribeiro, MD \quad Stephanie Alba Herrera, MD \\
-  Francisco Akira, MD \quad Raquel Moreno, MD \\[6pt]
-  \normalsize Laudos.AI Research \quad\textbullet\quad \texttt{research@laudos.ai}
-}
-\date{Protocol v1.0 -- 2026 (pre-registration; no results reported)}
-
+\usepackage{style}
+\runninghead{doi:10.5281/zenodo.25872616}
+\hypersetup{pdftitle={External Validation of Finding-to-Report Faithfulness Scoring Across Sites and Equipment: A Hidden-Holdout Protocol},pdfauthor={N. Paraiso Ribeiro, P. Paraiso Ribeiro, S. Alba Herrera, F. Akira}}
 \begin{document}
-\maketitle
-
-\begin{abstract}
-Public synthetic cases are useful for harness inspection but are weak evidence for clinical generalization: they are contaminable and not drawn from real reporting distributions. This protocol pre-registers, in full, an external-validation study for the LAIBench scorer and for the systems it ranks, using a \emph{hidden holdout} that is never published and never used for tuning. All parameters --- holdout construction, cross-site/cross-vendor stratification, frozen-submission and contamination-audit procedures, the generalization analysis, and the claim-acceptance rule --- are fixed here. \textbf{No results are reported.}
+\begin{center}
+{\LARGE\bfseries\sffamily\color{ink} External Validation of Finding-to-Report Faithfulness Scoring Across Sites and Equipment\par}\vspace{5pt}
+{\large\sffamily\color{ink} A Hidden-Holdout Protocol\par}
+\vspace{11pt}
+Natan Paraiso Ribeiro, MD \quad Petrus Paraiso Ribeiro, MD\\
+Stephanie Alba Herrera, MD \quad Francisco Akira, MD\\[5pt]
+{\small Laudos.AI Research \textbullet\ \href{mailto:research@laudos.ai}{research@laudos.ai}\\ Protocol version 1.1, 1 January 2027 \textbullet\ \href{https://doi.org/10.5281/zenodo.25872616}{doi:10.5281/zenodo.25872616}}
+\end{center}
+\vspace{4pt}
+\begin{abstract}\noindent
+Scores on public or development cases are weak evidence that a reporting system, or the metric that ranks it, will behave the same way elsewhere. This protocol sets out an external validation of LAIBench, an open scorer for reports written from text findings, on a hidden holdout of at least 150 report instances from at least three institutions and at least two equipment vendors per modality where available. The holdout is never published and never used for tuning, and each system may be scored on a given version only once. Submissions are frozen and hashed, and every run carries a contamination audit. A claim of generalization requires a passed audit, at least 20 cases in each claimed stratum, and a lower 95\% confidence limit for the holdout score no more than 10 points below the score on the controlled suite. Version 1.1 writes that rule as a formula and shows its operating characteristics: with 20 cases and a standard deviation of 20 points, a system with no true loss would meet it only 61\% of the time, so most per-stratum claims will need more cases. No holdout has been built and no results are reported.
 \end{abstract}
+\noindent{\small\textbf{Keywords:} study protocol; external validation; hidden holdout; data contamination; generalization; radiology reports; benchmark governance.}
 
-\section{Motivation}
-A score on a contaminable public set, or on a controlled set used during development, cannot support a strong external claim. LAIBench separates four tiers: \textbf{public-smoke} (contaminable, demo only), \textbf{controlled-eval} (gated, first-party, aggregate-only), \textbf{calibration-set} (scorer tuning only), and \textbf{hidden-holdout} (never seen, never tuned). Only the hidden-holdout can sustain a strong generalization claim. This protocol governs that tier.
+\section{Background}
+LAIBench (\url{https://laibench.laudos.ai}) scores the finding-to-report task. A system receives an exam name and short findings as text and writes the report, and the scorer checks whether critical findings, sides, measurements and other content survive. Its cases are divided into four tiers:
+\begin{itemize}
+\item \textbf{public smoke:} open and possibly present in training data, for installation and demonstration only;
+\item \textbf{controlled evaluation:} gated, with aggregate results published by the maintainer;
+\item \textbf{calibration:} used only to tune the scorer;
+\item \textbf{hidden holdout:} never published and never used for tuning.
+\end{itemize}
+Only the last tier can support a claim about new sites. A public ladder of injected errors shows how the scorer behaves on the cases used to develop it \cite{Ladder2027}, and a separate protocol covers agreement with radiologists \cite{Adjud2027}. This protocol governs the holdout.
+
+\section{Objectives}
+\begin{enumerate}
+\item Estimate the performance of each submitted system on the holdout, overall and by site, vendor, modality and presence of a critical finding.
+\item Estimate the generalization gap, defined as the controlled-suite score minus the holdout score.
+\item Estimate the sensitivity and specificity of the critical-finding veto against adjudicated labels, on cases never used for tuning.
+\end{enumerate}
 
 \section{Design}
+\subsection{Holdout}
+The holdout will have at least 150 report instances and will share no case with any set used for development, demonstration or calibration. Table~\ref{tab:strata} gives the strata. Strata with fewer than 20 cases will be reported and excluded from per-stratum claims. The set will be sealed with a recorded suite hash, access-controlled and versioned.
 
-\paragraph{Holdout construction and size.} A held-out set of \textbf{$N \geq 150$ report instances} is assembled to span \textbf{$\geq 3$ institutions} and \textbf{$\geq 2$ equipment vendors} per modality, fully disjoint from any case used for development, demonstration, or scorer calibration. The set is sealed (suite hash recorded), access-controlled, and versioned; each version is used \textbf{at most once per submitting system}. Per-stratum minimum cell size is \textbf{$\geq 20$} cases; strata with fewer cases are reported but excluded from per-stratum claims.
+\begin{table}[h]\centering\small
+\caption{Strata of the holdout.}\label{tab:strata}
+\begin{tabular}{@{}lll@{}}\toprule
+Axis&Levels&Minimum cases\\\midrule
+Modality&CT, MRI, radiography, ultrasound, mammography&20 each\\
+Institution&At least 3&reported per site\\
+Equipment vendor&At least 2 per modality where available&reported per vendor\\
+Critical finding&Present, negative control&20 each\\\bottomrule
+\end{tabular}\end{table}
 
-\begin{center}
-\begin{tabular}{lcc}
-\toprule
-Stratification axis & Levels & Min cases / cell \\
-\midrule
-Modality & CT, MRI, radiograph, US, mammography & 20 \\
-Institution & $\geq 3$ distinct sites & --- \\
-Equipment vendor & $\geq 2$ per modality where available & --- \\
-Criticality & critical-present vs negative-control & 20 each \\
-\bottomrule
-\end{tabular}
-\end{center}
+The scorer and the systems read text and never see images. Site and vendor can affect them only through the text: local wording, abbreviations, protocol names, case mix and dictation habits. The protocol therefore tests robustness to those differences. It says nothing about image quality or detection.
 
-\paragraph{Frozen submissions.} The leaderboard accepts only runs produced by the official runner, or validated frozen predictions. Each submission is a JSONL that is \textbf{content-hashed, timestamped, and pinned to a scorer version}; resubmission against the same holdout version is not permitted. The submission hash, scorer hash, and suite hash are published with the result so any number can be re-derived.
+\subsection{Frozen submissions}
+Results will be accepted only from the official runner or from validated frozen predictions. A submission is a JSONL file with a content hash, a timestamp and a fixed scorer version. A system may be scored once on each holdout version. Submission, scorer and suite hashes will be published with every result, so that the custodian of the holdout or an auditor with access can derive any number again.
 
-\paragraph{Contamination audit (per run).} Every run records and publishes:
-\begin{itemize}[leftmargin=*,nosep]
-\item declared training-data cutoff, where known;
-\item the exact public prompt / scaffold id used;
-\item the holdout suite hash and scorer hash;
-\item a canary-token scan result;
-\item whether the model/provider could have seen the public repository;
-\item whether outputs echo case identifiers or benchmark boilerplate.
+\subsection{Contamination audit}
+Each run will record and publish:
+\begin{itemize}
+\item the declared training-data cutoff, when known;
+\item the exact identifier of the public prompt or scaffold;
+\item the suite and scorer hashes;
+\item the result of a scan for canary tokens;
+\item whether the model or its provider could have seen the public repository;
+\item whether outputs repeat case identifiers or benchmark text.
 \end{itemize}
-These reduce to a single published flag: \textbf{contamination scan = pass / fail / unknown}. A run flagged \textsc{fail} is not eligible for a ranked claim.
+The audit ends in one flag: \emph{pass}, \emph{fail} or \emph{unknown}. A run flagged \emph{fail} cannot be ranked. A run flagged \emph{unknown} can be reported and cannot support a generalization claim.
 
-\section{Analysis plan}
-Report scorer and system performance overall and per stratum (site, vendor, modality, criticality), each with 95\% bootstrap CIs. Quantify the \textbf{generalization gap} as the difference between controlled-eval and hidden-holdout clinical score, with its CI. Where the radiologist-adjudication protocol is run on a holdout subset, estimate scorer--human agreement on \emph{never-tuned} data (the strongest available evidence). Critical-finding gate sensitivity/specificity are reported on the holdout against the adjudicated label.
+\section{Analysis}
+\subsection{Estimates}
+Scores will be reported overall and by stratum with 95\% bootstrap intervals. Cases will be resampled within site, so the intervals describe these sites. With as few as three institutions, variation between sites cannot be estimated reliably, and we will show each site's result and make no statement about an average future site. When the holdout is adjudicated under the companion protocol, the same subset will give agreement between scorer and radiologists and the sensitivity and specificity of the veto, with Wilson intervals \cite{Wilson1927}.
 
-\paragraph{Pre-specified claim-acceptance rule.} A generalization claim for a system is \emph{supported} only if, on the sealed holdout: (i) \textbf{contamination scan = pass}; (ii) every claimed stratum has $\geq 20$ cases; and (iii) the holdout clinical-score 95\% CI does not fall more than \textbf{10 points} below the system's controlled-eval score (a larger drop is reported as a generalization failure, not smoothed over). Absent all three, the published claim is restricted to \emph{first-party, controlled, aggregate-only}.
+\subsection{Rule for a generalization claim}
+Let $\bar S_C$ be the system's mean clinical score on the controlled suite and let $L_H$ be the lower limit of the 95\% interval for its mean score on the sealed holdout. A claim is supported only if
+\begin{enumerate}
+\item the contamination flag is \emph{pass};
+\item every stratum in the claim has at least 20 cases; and
+\item $L_H\ \ge\ \bar S_C-10$.
+\end{enumerate}
+A system that fails the third condition will be reported as having failed to generalize, with the size of the loss. If any condition is missing, the published statement is limited to first-party, controlled and aggregate results.
+
+\subsection{Operating characteristics of the rule}
+\label{sec:oc}
+The third condition is a non-inferiority rule with a margin of 10 points, so its behavior depends on the number of cases and the spread of the scores. Table~\ref{tab:oc} gives the probability of meeting it under a normal approximation, treating $\bar S_C$ as fixed. Standard deviations of 10 and 20 points are planning values. The actual spread will be estimated on the controlled suite before the holdout is opened.
+
+\begin{table}[h]\centering\small
+\caption{Probability of meeting the third condition, by number of cases, true loss and standard deviation (SD) of case scores.}\label{tab:oc}
+\begin{tabular}{@{}ccccccc@{}}\toprule
+&\multicolumn{3}{c}{SD 10}&\multicolumn{3}{c}{SD 20}\\\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Cases&loss 0&loss 2.5&loss 5&loss 0&loss 2.5&loss 5\\\midrule
+20&0.99&0.92&0.61&0.61&0.39&0.20\\
+40&1.00&1.00&0.89&0.89&0.66&0.35\\
+150&1.00&1.00&1.00&1.00&1.00&0.86\\\bottomrule
+\end{tabular}\end{table}
+
+The overall claim is well supported by 150 cases. A stratum of 20 is enough only when scores vary little. With an SD of 20 points and no true loss, 43 cases are needed for a 90\% chance of meeting the condition. We keep 20 as the minimum for reporting a claim and will plan larger strata for any claim we intend to make.
+
+The veto needs more still. With 20 critical cases and no misses, the Wilson interval for sensitivity runs from 0.84 to 1.00, and with one miss from 0.76 to 0.99.
+
+\section{Items to be fixed before the holdout is built}
+Each of these will be added as a dated amendment:
+\begin{itemize}
+\item the participating institutions, the custodian of the sealed set and the languages covered;
+\item whether the instances derive from patient reports. If they do, collection will start only after approval by a research ethics committee, signed data agreements and de-identification at the source, in line with Brazilian data protection law (LGPD) or the law that applies to each site;
+\item the definition of the clinical score and the scorer version used for the rule;
+\item the estimated SD and the resulting size of each stratum;
+\item the schedule for retiring and replacing holdout versions.
+\end{itemize}
 
 \section{Governance and limitations}
-The golden rule is enforced operationally: any suite used for debugging or scorer tuning is retired as a holdout. This study measures generalization and contamination control; it does not by itself establish clinical safety or regulatory fitness, and it is not image interpretation. Until it reports, LAIBench claims remain first-party and aggregate, with external validation explicitly \emph{pending}.
+A set used once for debugging or tuning is retired as a holdout. The maintainer of LAIBench also sells reporting software, so its own systems will be reported separately and labeled as first-party. Custody by a third party would be stronger, and the custodian is one of the open items.
 
+The study measures generalization of text scoring. It does not establish clinical safety, diagnostic accuracy or regulatory fitness. A hidden set cannot be inspected by readers, who have to rely on the hashes, the audit and the custodian. Until results exist, LAIBench claims remain first-party and aggregate.
+
+\section*{Changes from version 1.0}
+\begin{itemize}
+\item The third condition is now a formula, and its operating characteristics are reported (Section~\ref{sec:oc}).
+\item The \emph{unknown} audit flag was given an explicit consequence.
+\item Resampling within site was specified and the scope of inference limited to the sites studied.
+\item The role of vendor and site in a text-only task was explained, and ethics, custody and language are listed as open items.
+\end{itemize}
+The minimum sizes, strata, margin of 10 points, single-use rule and audit items are unchanged. No holdout existed when these changes were made.
+
+\section*{Declarations}
+\paragraph{Data and code.} The script \texttt{precision.py}, deposited with this protocol, reproduces the numbers in Section~\ref{sec:oc}.
+\paragraph{Ethics.} No data have been collected.
+\paragraph{Competing interests.} The authors are affiliated with Laudos.AI, which develops radiology reporting software and maintains LAIBench.
+\paragraph{Use of AI.} Natan Paraiso Ribeiro directed the preparation of this version with the assistance of an AI model, Claude Opus 5.6 (Anthropic), in drafting, simulation code and reference checking.
+
+{\small\bibliographystyle{unsrtnat}\bibliography{refs}}
 \end{document}
